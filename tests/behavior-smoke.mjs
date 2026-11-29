@@ -217,7 +217,7 @@ assert.ok(Math.abs(resumed.debug.herd[0].x - 0.4) < 0.000001, "herd position sur
 assert.equal(resumed.debug.herd[0].mode, "rest", "herd activity survives reload");
 assert.ok(Math.abs(resumed.debug.rex.x - 0.83) < 0.000001, "predator position survives reload");
 assert.ok(Math.abs(resumed.debug.brach.x - 0.25) < 0.000001, "sauropod position survives reload");
-assert.ok(Math.abs(resumed.debug.feedingPatches[2].biomass - 0.2) < 0.000001, "food biomass survives reload");
+assert.ok(Math.abs(resumed.debug.feedingPatches[2].biomass - 0.2) < 0.01, "food biomass survives reload (allowing seconds of offline regrowth)");
 const offlineSave = JSON.parse(persistenceStore.get("jurassic-terrarium-world-v1"));
 offlineSave.savedAt = Date.now() - 60000;
 offlineSave.food[2] = 0.2;

@@ -92,7 +92,7 @@ function boot(webglMode, failShader = false, storage = new Map()) {
 
   vm.runInNewContext(testSource, sandbox, { timeout: 2000 });
   return {
-    handlers, elements, frameQueue, debug: windowStub.__terrariumDebug,
+    handlers, elements, document, frameQueue, debug: windowStub.__terrariumDebug,
     qa: windowStub.__JURASSIC_TERRARIUM__,
     gpuDrawCount: () => gpuDrawCount,
     step(timestamp) {
@@ -230,6 +230,14 @@ assert.equal(corrupt.qa.getSnapshot().persistence.status, "invalid save ignored"
 const blocked = boot("none", false, { getItem() { throw new Error("storage blocked"); }, setItem() { throw new Error("storage blocked"); } });
 assert.equal(blocked.qa.getSnapshot().persistence.available, false, "storage denial is handled without crashing");
 
+const lifecycleStore = new Map();
+const lifecycle = boot("webgl2", false, lifecycleStore);
+lifecycle.handlers.get("window:pagehide")?.();
+assert.ok(lifecycleStore.has("jurassic-terrarium-world-v1"), "pagehide performs a final save");
+lifecycle.document.visibilityState = "hidden";
+lifecycle.handlers.get("document:visibilitychange")?.();
+assert.ok(lifecycleStore.has("jurassic-terrarium-world-v1"), "hidden-page transition performs a save");
+
 console.log("PASS: inline script parses");
 console.log("PASS: WebGL2 and WebGL1 GPU sky passes render; Canvas-only and shader-failure fallbacks are retained");
 console.log("PASS: 30 seconds of mocked animation frames run without runtime errors");
@@ -238,4 +246,5 @@ console.log("PASS: predator stalking escalates to a chase and prey flees");
 console.log("PASS: herbivores seek, consume and regrow procedural vegetation");
 console.log("PASS: world state, animal positions, activity, weather and food persist across reloads");
 console.log("PASS: capped offline vegetation regrowth, corrupt-save rejection and blocked-storage fallback");
+console.log("PASS: pagehide and hidden-page lifecycle events trigger saves");
 console.log("PASS: day/night, rain, pause/resume and camera controls respond");

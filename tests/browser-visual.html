@@ -64,6 +64,12 @@ async function run(){
   }
   check("Rendered canvas is not blank",colors.size>24&&max-min>24,colors.size+" sampled colors; luminance range "+(max-min));
   check("No captured runtime errors",snapshot.errors.length===0,snapshot.errors.join("; ")||"none");
+  check("Persistence capability is reported",!!snapshot.persistence&&typeof snapshot.persistence.available==="boolean",snapshot.persistence?snapshot.persistence.status:"missing");
+  if(snapshot.persistence&&snapshot.persistence.available){
+   check("World snapshot saves locally",api.saveNow()===true,api.getSnapshot().persistence.status);
+  }else{
+   check("Blocked storage falls back cleanly",snapshot.persistence&&snapshot.persistence.status==="unavailable","storage remains optional");
+  }
   api.controls.night.click();
   check("Day/night control changes state",api.getSnapshot().isNight===true);
   api.controls.rain.click();

@@ -46,7 +46,7 @@ Open **[index.html](./index.html)** in a modern browser. The page is self-contai
 2. Open it in a current desktop or mobile browser.
 3. Use the on-screen controls, or Space / N / R on a keyboard.
 
-No build step or server is required.
+No build step or external dependency is required. A stable HTTP(S) origin is recommended for persistent world state; browser storage behaviour for direct `file://` pages varies. For a local test, run `python3 -m http.server 8000` from the repository root and open `http://localhost:8000/`.
 
 ### Tests
 

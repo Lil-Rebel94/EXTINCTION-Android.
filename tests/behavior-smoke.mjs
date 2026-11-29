@@ -9,7 +9,7 @@ assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "standalone inline script
 const source = html.slice(scriptStart + 8, scriptEnd);
 new vm.Script(source, { filename: "index.html:inline-script" });
 
-function boot(webglMode, failShader = false) {
+function boot(webglMode, failShader = false, storage = new Map()) {
   const handlers = new Map();
   const elements = new Map();
   const frameQueue = [];
@@ -54,7 +54,14 @@ function boot(webglMode, failShader = false) {
     return elements.get(id);
   }
 
+  const storageApi = storage && typeof storage.getItem === "function" ? storage : {
+    getItem(key) { return storage.get(key) ?? null; },
+    setItem(key, value) { storage.set(key, String(value)); },
+    removeItem(key) { storage.delete(key); }
+  };
   const document = {
+    visibilityState: "visible",
+    addEventListener(type, callback) { handlers.set("document:" + type, callback); },
     getElementById: element,
     createElement(tag) {
       assert.equal(tag, "canvas");
@@ -69,9 +76,10 @@ function boot(webglMode, failShader = false) {
   };
   const windowStub = {
     devicePixelRatio: 1,
+    localStorage: storageApi,
     addEventListener(type, callback) { handlers.set("window:" + type, callback); }
   };
-  const testSource = source.replace("updateStatus();\nrequestAnimationFrame(tick);", "updateStatus();\nwindow.__terrariumDebug = { herd, rex, brach, feedingPatches, updateEcosystem };\nrequestAnimationFrame(tick);");
+  const testSource = source.replace("updateStatus();\nrequestAnimationFrame(tick);", "updateStatus();\nwindow.__terrariumDebug = { herd, rex, brach, feedingPatches, updateEcosystem, saveWorldState };\nrequestAnimationFrame(tick);");
   const sandbox = {
     window: windowStub,
     document,
@@ -101,7 +109,8 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "0.9.0");
+assert.equal(runtime.qa.version, "1.0.0");
+assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
 assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
@@ -183,10 +192,50 @@ const grazerStart=grazer.x;
 ecosystem.updateEcosystem(1);
 assert.ok(grazer.x<grazerStart,"herd member moves toward a nearby food patch");
 
+
+const persistenceStore = new Map();
+const persistence = boot("webgl2", false, persistenceStore);
+persistence.debug.herd[0].x = 0.4;
+persistence.debug.herd[0].mode = "rest";
+persistence.debug.rex.x = 0.83;
+persistence.debug.brach.x = 0.25;
+persistence.debug.feedingPatches[2].biomass = 0.2;
+persistence.elements.get("cycle").click();
+persistence.elements.get("storm").click();
+persistence.handlers.get("world:pointerdown")?.();
+assert.equal(persistence.qa.saveNow(), true, "world snapshot saves to local storage");
+const savedWorld = JSON.parse(persistenceStore.get("jurassic-terrarium-world-v1"));
+assert.equal(savedWorld.schema, 1);
+assert.equal(savedWorld.camera, 1);
+assert.equal(savedWorld.food[2], 0.2);
+const resumed = boot("webgl2", false, persistenceStore);
+const resumedSnapshot = resumed.qa.getSnapshot();
+assert.equal(resumedSnapshot.isNight, true, "night setting survives reload");
+assert.equal(resumedSnapshot.isRaining, true, "weather setting survives reload");
+assert.equal(resumedSnapshot.persistence.status, "restored");
+assert.ok(Math.abs(resumed.debug.herd[0].x - 0.4) < 0.000001, "herd position survives reload");
+assert.equal(resumed.debug.herd[0].mode, "rest", "herd activity survives reload");
+assert.ok(Math.abs(resumed.debug.rex.x - 0.83) < 0.000001, "predator position survives reload");
+assert.ok(Math.abs(resumed.debug.brach.x - 0.25) < 0.000001, "sauropod position survives reload");
+assert.ok(Math.abs(resumed.debug.feedingPatches[2].biomass - 0.2) < 0.000001, "food biomass survives reload");
+const offlineSave = JSON.parse(persistenceStore.get("jurassic-terrarium-world-v1"));
+offlineSave.savedAt = Date.now() - 60000;
+offlineSave.food[2] = 0.2;
+persistenceStore.set("jurassic-terrarium-world-v1", JSON.stringify(offlineSave));
+const offlineResume = boot("webgl2", false, persistenceStore);
+assert.ok(offlineResume.debug.feedingPatches[2].biomass > 0.2, "vegetation regrows during a capped offline interval");
+const corrupt = boot("webgl2", false, new Map([["jurassic-terrarium-world-v1", "{broken"]]));
+assert.equal(corrupt.qa.getSnapshot().persistence.available, true, "corrupt save does not disable storage");
+assert.equal(corrupt.qa.getSnapshot().persistence.status, "invalid save ignored");
+const blocked = boot("none", false, { getItem() { throw new Error("storage blocked"); }, setItem() { throw new Error("storage blocked"); } });
+assert.equal(blocked.qa.getSnapshot().persistence.available, false, "storage denial is handled without crashing");
+
 console.log("PASS: inline script parses");
 console.log("PASS: WebGL2 and WebGL1 GPU sky passes render; Canvas-only and shader-failure fallbacks are retained");
 console.log("PASS: 30 seconds of mocked animation frames run without runtime errors");
 console.log("PASS: autonomous herd, rex and brach activity states are exposed");
 console.log("PASS: predator stalking escalates to a chase and prey flees");
 console.log("PASS: herbivores seek, consume and regrow procedural vegetation");
+console.log("PASS: world state, animal positions, activity, weather and food persist across reloads");
+console.log("PASS: capped offline vegetation regrowth, corrupt-save rejection and blocked-storage fallback");
 console.log("PASS: day/night, rain, pause/resume and camera controls respond");

@@ -132,6 +132,7 @@ function saveWorldState(){
  }catch(error){
   persistenceAvailable=false;
   persistenceStatus="unavailable";
+  lastSavedAt=Date.now();
   return false;
  }
 }

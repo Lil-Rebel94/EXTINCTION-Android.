@@ -2,6 +2,14 @@
 
 A code-first, ambient dinosaur-island project. This repository is the working home for Jurassic Terrarium.
 
+## v1.0.0 — persistent ambient world
+
+The scene now saves a compact, versioned world snapshot to browser localStorage: animal positions and activity states, predator cooldown, feeding-patch biomass, day/night, weather, and camera view. It saves after environment/camera changes, every 15 seconds, when the page is hidden, and on pagehide. On return, saved animals and food levels are restored; vegetation regrows during up to six hours of offline time. Corrupt or incompatible saves are ignored, and browsers that deny storage continue with a fresh, unsaved world.
+
+Persistence is local to the browser origin/device; no account, network service, or external database is used. The payload is small and stores simulation state only, not media or assets. Samsung's platform documentation lists Web Storage support for Tizen 5.5 and a 5 MB per-app Web Storage limit; exact persistence on the user's TV/browser remains unverified. See [TV compatibility notes](./docs/TV_COMPATIBILITY.md).
+
+The QA interface now reports persistence availability/status and exposes a save-now diagnostic. The Node smoke test covers reload restoration, offline vegetation regrowth, malformed saves, and blocked-storage fallback. The browser visual harness also checks local save capability when the browser permits it.
+
 ## v0.9.0 — browser visual QA harness
 
 The film roster has also been researched into a working baseline: **15 confirmed living dinosaur taxa across the trilogy, plus Pteranodon as a separate flying reptile**. Brief/background animals, prop-only references, and uncertain candidates are separated in [docs/SPECIES_ROSTER.md](./docs/SPECIES_ROSTER.md).
@@ -74,3 +82,4 @@ The Samsung UN85TU7000FXZA browser has **not** been tested. Samsung's published 
 - **v0.7.0** — procedural low-poly mesh renderer extended to the sauropod and herd groups.
 - **v0.8.0** — herbivores seek, approach and feed from six procedural vegetation patches; biomass is consumed and regrows, with visible head-lowering poses.
 - **v0.9.0** — read-only runtime diagnostics and a dependency-free browser visual smoke-test page for actual canvas pixels, frame progression, runtime errors, and ambient controls.
+- **v1.0.0** — versioned local world persistence for animals, activity states, food biomass and environment settings; 15-second/event-driven saves, capped offline vegetation regrowth, malformed-save rejection, and storage-denial fallback.

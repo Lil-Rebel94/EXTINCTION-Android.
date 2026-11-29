@@ -52,6 +52,89 @@ const drops=Array.from({length:190},(_,i)=>({x:seeded(i+801),y:seeded(i+901),spe
 const rex={x:.72,homeX:.72,phase:0,seed:2501,transitions:0,mode:"patrol",modeTime:8,gait:1,browse:0,dir:1,speed:.0065,huntCooldown:0};
 const brach={x:.19,homeX:.19,phase:0,seed:3501,transitions:0,mode:"browse",modeTime:11,gait:.04,browse:1,dir:1,speed:.003,feedTarget:-1};
 const feedingPatches=[.19,.285,.38,.475,.57,.66].map((x,i)=>({x,capacity:.78+seeded(i+1901)*.22,biomass:.78+seeded(i+2001)*.22,regrow:.0035+seeded(i+2101)*.0025,phase:seeded(i+2201)*6.28}));
+const SAVE_KEY="jurassic-terrarium-world-v1";
+let persistenceAvailable=false,persistenceStatus="not checked",lastSavedAt=0;
+function actorSaveState(actor){
+ return {x:actor.x,mode:actor.mode,modeTime:actor.modeTime,dir:actor.dir,phase:actor.phase,gait:actor.gait,browse:actor.browse,transitions:actor.transitions,feedTarget:actor.feedTarget==null?-1:actor.feedTarget,huntCooldown:Number.isFinite(actor.huntCooldown)?actor.huntCooldown:0};
+}
+function restoreActorState(actor,saved,allowedModes,range){
+ if(!saved||typeof saved!=="object")return;
+ const number=(value,fallback)=>Number.isFinite(value)?value:fallback;
+ actor.x=clamp(number(saved.x,actor.x),actor.homeX-range,actor.homeX+range);
+ if(allowedModes.indexOf(saved.mode)>=0)actor.mode=saved.mode;
+ actor.modeTime=clamp(number(saved.modeTime,actor.modeTime),0,60);
+ actor.dir=number(saved.dir,actor.dir)<0?-1:1;
+ actor.phase=number(saved.phase,actor.phase);
+ actor.gait=clamp(number(saved.gait,actor.gait),0,1);
+ actor.browse=clamp(number(saved.browse,actor.browse),0,1);
+ actor.transitions=Math.max(0,Math.floor(number(saved.transitions,actor.transitions)));
+ actor.feedTarget=Number.isInteger(saved.feedTarget)&&saved.feedTarget>=0&&saved.feedTarget<feedingPatches.length?saved.feedTarget:-1;
+ if(Object.prototype.hasOwnProperty.call(actor,"huntCooldown"))actor.huntCooldown=clamp(number(saved.huntCooldown,actor.huntCooldown),0,120);
+}
+function syncEnvironmentControls(){
+ $("cycle").textContent=isNight?"Day view":"Night view";
+ $("clock").textContent=isNight?"23:40 · NIGHT":"08:30 · DAY";
+ $("storm").textContent=isRaining?"Stop rain":"Start rain";
+ $("weather").textContent=isRaining?"TROPICAL RAIN":"CLEAR SKIES";
+ canvas.style.transform="scale("+(camera===1?"1.018":camera===2?"1.035":"1")+")";
+}
+function loadWorldState(){
+ try{
+  const storage=window.localStorage;
+  if(!storage||typeof storage.getItem!=="function")throw new Error("Web Storage unavailable");
+  const raw=storage.getItem(SAVE_KEY);
+  persistenceAvailable=true;
+  if(!raw){persistenceStatus="new world";lastSavedAt=Date.now();return false;}
+  let saved;
+  try{saved=JSON.parse(raw);}catch(error){persistenceStatus="invalid save ignored";lastSavedAt=Date.now();return false;}
+  if(!saved||saved.schema!==1||!Array.isArray(saved.herd)||saved.herd.length!==herd.length||!Array.isArray(saved.food)||saved.food.length!==feedingPatches.length||!saved.rex||!saved.brach){
+   persistenceStatus="invalid save ignored";lastSavedAt=Date.now();return false;
+  }
+  const now=Date.now(),savedAt=Number.isFinite(saved.savedAt)?saved.savedAt:now;
+  const offlineSeconds=clamp((now-savedAt)/1000,0,21600);
+  isNight=saved.isNight===true;
+  isRaining=saved.isRaining===true;
+  camera=Number.isInteger(saved.camera)?clamp(saved.camera,0,2):0;
+  const herdModes=["forage","walk","alert","rest","feed","flee"];
+  herd.forEach((actor,index)=>restoreActorState(actor,saved.herd[index],herdModes,.12));
+  restoreActorState(rex,saved.rex,["patrol","scan","rest","stalk","hunt"],.24);
+  restoreActorState(brach,saved.brach,["browse","walk","rest","feed"],.13);
+  feedingPatches.forEach((patch,index)=>{
+   const biomass=saved.food[index];
+   if(Number.isFinite(biomass))patch.biomass=clamp(biomass,0,patch.capacity);
+   patch.biomass=Math.min(patch.capacity,patch.biomass+patch.regrow*offlineSeconds);
+  });
+  syncEnvironmentControls();
+  persistenceStatus="restored";
+  lastSavedAt=now;
+  return true;
+ }catch(error){
+  persistenceAvailable=false;
+  persistenceStatus="unavailable";
+  lastSavedAt=Date.now();
+  return false;
+ }
+}
+function saveWorldState(){
+ try{
+  const storage=window.localStorage;
+  if(!storage||typeof storage.setItem!=="function")throw new Error("Web Storage unavailable");
+  const payload={
+   schema:1,savedAt:Date.now(),isNight,isRaining,camera,
+   herd:herd.map(actorSaveState),rex:actorSaveState(rex),brach:actorSaveState(brach),
+   food:feedingPatches.map(patch=>patch.biomass)
+  };
+  storage.setItem(SAVE_KEY,JSON.stringify(payload));
+  persistenceAvailable=true;
+  persistenceStatus="saved";
+  lastSavedAt=payload.savedAt;
+  return true;
+ }catch(error){
+  persistenceAvailable=false;
+  persistenceStatus="unavailable";
+  return false;
+ }
+}
 function resize(){scale=Math.min(window.devicePixelRatio||1,1.75);width=innerWidth;height=innerHeight;canvas.width=Math.max(1,Math.floor(width*scale));canvas.height=Math.max(1,Math.floor(height*scale));ctx.setTransform(scale,0,0,scale,0,0);}
 window.addEventListener("resize",resize,{passive:true});resize();
 function path(points,fill){ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));ctx.closePath();ctx.fillStyle=fill;ctx.fill();}
@@ -155,7 +238,7 @@ function updateStatus(){
  const counts={};
  herd.forEach(actor=>{counts[actor.mode]=(counts[actor.mode]||0)+1;});
  const herdMode=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||"forage";
- $("status").textContent="v0.9.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode);
+ $("status").textContent="v1.0.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode);
 }
 function createGpuBackground(){
  const fallback={label:"CANVAS 2D ONLY",render:()=>false};
@@ -431,20 +514,25 @@ function tick(now){
   statusClock+=dt;
   if(statusClock>=1){statusClock=0;updateStatus();}
  }
+ if(Date.now()-lastSavedAt>=15000)saveWorldState();
  render();renderedFrames++;requestAnimationFrame(tick);
 }
+loadWorldState();
 updateStatus();
 requestAnimationFrame(tick);
-$("cycle").addEventListener("click",()=>{isNight=!isNight;$("cycle").textContent=isNight?"Day view":"Night view";$("clock").textContent=isNight?"23:40 · NIGHT":"08:30 · DAY";});
-$("storm").addEventListener("click",()=>{isRaining=!isRaining;$("storm").textContent=isRaining?"Stop rain":"Start rain";$("weather").textContent=isRaining?"TROPICAL RAIN":"CLEAR SKIES";});
+if(typeof document.addEventListener==="function")document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")saveWorldState();});
+window.addEventListener("pagehide",saveWorldState);
+$("cycle").addEventListener("click",()=>{isNight=!isNight;syncEnvironmentControls();saveWorldState();});
+$("storm").addEventListener("click",()=>{isRaining=!isRaining;syncEnvironmentControls();saveWorldState();});
 $("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=paused?"Resume":"Pause";});
-canvas.addEventListener("pointerdown",()=>{camera=(camera+1)%3;canvas.style.transform="scale("+(camera===1?"1.018":camera===2?"1.035":"1")+")";});
+canvas.addEventListener("pointerdown",()=>{camera=(camera+1)%3;syncEnvironmentControls();saveWorldState();});
 window.addEventListener("keydown",e=>{if(e.key===" "){e.preventDefault();$("pause").click();}if(e.key.toLowerCase()==="n")$("cycle").click();if(e.key.toLowerCase()==="r")$("storm").click();});
 window.__JURASSIC_TERRARIUM__=Object.freeze({
- version:"0.9.0",
+ version:"1.0.0",
  canvas,
  controls:Object.freeze({night:$("cycle"),rain:$("storm"),pause:$("pause")}),
- getSnapshot(){return {version:"0.9.0",renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),errors:qaErrors.slice()};}
+ saveNow:saveWorldState,
+ getSnapshot(){return {version:"1.0.0",renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
 });
 })();
 </script>

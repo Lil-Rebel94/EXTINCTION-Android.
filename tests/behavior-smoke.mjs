@@ -218,7 +218,7 @@ assert.notEqual(alarm.debug.herd[2].mode, "alert", "alarm signal remains local")
 
 const cohesion = boot("webgl2");
 cohesion.debug.herd.forEach((actor,index) => {
-  actor.homeX = 0.2 + index * 0.15; actor.x = actor.homeX;
+  actor.homeX = 0.2 + index * 0.18; actor.x = actor.homeX;
   actor.homeY = 0.68; actor.y = 0.68; actor.mode = "forage";
 });
 cohesion.debug.herd[0].x = 0.30; cohesion.debug.herd[0].homeX = 0.30;

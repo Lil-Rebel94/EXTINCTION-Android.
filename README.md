@@ -56,7 +56,7 @@ Run the mocked browser/runtime smoke test with Node.js:
 node tests/behavior-smoke.mjs
 ```
 
-The test checks inline-script parsing, WebGL2/WebGL1/Canvas-only paths, shader-failure fallback, animation-frame execution, activity-state output, predator pursuit/fleeing, food seeking, vegetation consumption/regrowth, local save/reload, offline regrowth, corrupt-save handling, storage denial, page lifecycle saves, and the main controls using stubbed browser APIs. It is not a substitute for a real browser/GPU test.
+The test checks inline-script parsing, WebGL2/WebGL1/Canvas-only paths, shader-failure fallback, animation-frame execution, activity-state output, herd cohesion/separation, local alarm propagation, social contact and saved herd depth, predator pursuit/fleeing, food seeking, vegetation consumption/regrowth, local save/reload, offline regrowth, corrupt-save handling, storage denial, page lifecycle saves, and the main controls using stubbed browser APIs. It is not a substitute for a real browser/GPU test.
 
 ### Important limits
 

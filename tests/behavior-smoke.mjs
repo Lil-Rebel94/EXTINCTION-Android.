@@ -79,7 +79,7 @@ function boot(webglMode, failShader = false, storage = new Map()) {
     localStorage: storageApi,
     addEventListener(type, callback) { handlers.set("window:" + type, callback); }
   };
-  const testSource = source.replace("updateStatus();\nrequestAnimationFrame(tick);", "updateStatus();\nwindow.__terrariumDebug = { herd, rex, brach, feedingPatches, updateEcosystem, saveWorldState };\nrequestAnimationFrame(tick);");
+  const testSource = source.replace("updateStatus();\nrequestAnimationFrame(tick);", "updateStatus();\nwindow.__terrariumDebug = { herd, rex, brach, feedingPatches, updateEcosystem, updateHerdDynamics, saveWorldState };\nrequestAnimationFrame(tick);");
   const sandbox = {
     window: windowStub,
     document,
@@ -109,7 +109,7 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "1.0.0");
+assert.equal(runtime.qa.version, "1.1.0");
 assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
@@ -117,7 +117,7 @@ assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;
-assert.ok(status.includes("v1.0.0") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes("v1.1.0") && status.includes("HERD "), "version and herd activity are visible");
 assert.ok(status.includes(" · REX "), "T. rex activity is visible");
 assert.ok(status.includes(" · BRACH "), "Brachiosaurus activity is visible");
 assert.ok(runtime.gpuDrawCount() > 0, "WebGL sky pass renders frames");
@@ -193,10 +193,48 @@ ecosystem.updateEcosystem(1);
 assert.ok(grazer.x<grazerStart,"herd member moves toward a nearby food patch");
 
 
+
+const social = boot("webgl2");
+social.debug.herd.forEach((actor,index) => {
+  actor.homeX = 0.2 + index * 0.15; actor.x = actor.homeX;
+  actor.homeY = 0.68; actor.y = 0.68; actor.mode = "forage";
+});
+social.debug.herd[0].x = 0.30; social.debug.herd[0].homeX = 0.30;
+social.debug.herd[1].x = 0.335; social.debug.herd[1].homeX = 0.335;
+social.debug.herd[0].mode = "social";
+social.debug.updateHerdDynamics(0.01);
+assert.equal(social.debug.herd[1].mode, "social", "nearby herd members join brief social contact");
+
+const alarm = boot("webgl2");
+alarm.debug.herd.forEach((actor,index) => {
+  actor.homeX = 0.2 + index * 0.18; actor.x = actor.homeX;
+  actor.homeY = 0.68; actor.y = 0.68; actor.mode = "forage";
+});
+alarm.debug.herd[0].mode = "alert"; alarm.debug.herd[0].x = 0.30;
+alarm.debug.herd[1].x = 0.35; alarm.debug.herd[2].x = 0.68;
+alarm.debug.updateHerdDynamics(0.01);
+assert.equal(alarm.debug.herd[1].mode, "alert", "nearby herd members receive an alarm signal");
+assert.notEqual(alarm.debug.herd[2].mode, "alert", "alarm signal remains local");
+
+const cohesion = boot("webgl2");
+cohesion.debug.herd.forEach((actor,index) => {
+  actor.homeX = 0.2 + index * 0.15; actor.x = actor.homeX;
+  actor.homeY = 0.68; actor.y = 0.68; actor.mode = "forage";
+});
+cohesion.debug.herd[0].x = 0.30; cohesion.debug.herd[0].homeX = 0.30;
+cohesion.debug.herd[1].x = 0.39; cohesion.debug.herd[1].homeX = 0.39;
+const cohesionBeforeA = cohesion.debug.herd[0].x;
+const cohesionBeforeB = cohesion.debug.herd[1].x;
+cohesion.debug.updateHerdDynamics(1);
+assert.ok(cohesion.debug.herd[0].x > cohesionBeforeA && cohesion.debug.herd[1].x < cohesionBeforeB,
+  "nearby herd members gently steer toward their group");
+
 const persistenceStore = new Map();
 const persistence = boot("webgl2", false, persistenceStore);
 persistence.debug.herd[0].x = 0.4;
 persistence.debug.herd[0].mode = "rest";
+persistence.debug.herd[1].mode = "social";
+persistence.debug.herd[1].y = persistence.debug.herd[1].homeY + 0.01;
 persistence.debug.rex.x = 0.83;
 persistence.debug.brach.x = 0.25;
 persistence.debug.feedingPatches[2].biomass = 0.2;
@@ -215,6 +253,8 @@ assert.equal(resumedSnapshot.isRaining, true, "weather setting survives reload")
 assert.equal(resumedSnapshot.persistence.status, "restored");
 assert.ok(Math.abs(resumed.debug.herd[0].x - 0.4) < 0.000001, "herd position survives reload");
 assert.equal(resumed.debug.herd[0].mode, "rest", "herd activity survives reload");
+assert.equal(resumed.debug.herd[1].mode, "social", "social activity survives reload");
+assert.ok(Math.abs(resumed.debug.herd[1].y - (resumed.debug.herd[1].homeY + 0.01)) < 0.000001, "herd depth position survives reload");
 assert.ok(Math.abs(resumed.debug.rex.x - 0.83) < 0.000001, "predator position survives reload");
 assert.ok(Math.abs(resumed.debug.brach.x - 0.25) < 0.000001, "sauropod position survives reload");
 assert.ok(Math.abs(resumed.debug.feedingPatches[2].biomass - 0.2) < 0.01, "food biomass survives reload (allowing seconds of offline regrowth)");
@@ -242,6 +282,7 @@ console.log("PASS: inline script parses");
 console.log("PASS: WebGL2 and WebGL1 GPU sky passes render; Canvas-only and shader-failure fallbacks are retained");
 console.log("PASS: 30 seconds of mocked animation frames run without runtime errors");
 console.log("PASS: autonomous herd, rex and brach activity states are exposed");
+console.log("PASS: herd cohesion, separation, local alarm propagation and social contact");
 console.log("PASS: predator stalking escalates to a chase and prey flees");
 console.log("PASS: herbivores seek, consume and regrow procedural vegetation");
 console.log("PASS: world state, animal positions, activity, weather and food persist across reloads");

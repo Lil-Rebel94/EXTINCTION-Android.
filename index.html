@@ -82,6 +82,7 @@ function updateAudioRain(){
 }
 function toggleAudio(){
  if(typeof AudioCtor!=="function"){audioStatus="unsupported";syncAudioButton();return false;}
+ if(audioEnabled){audioEnabled=false;audioStatus="muted";setAudioParam(audioMaster&&audioMaster.gain,.0001,.12);updateAudioRain();if(audioContext&&typeof audioContext.suspend==="function")audioContext.suspend();syncAudioButton();return true;}
  try{
   if(!audioContext){
    audioContext=new AudioCtor();

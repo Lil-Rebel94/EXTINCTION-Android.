@@ -9,7 +9,7 @@ assert.ok(scriptStart >= 0 && scriptEnd > scriptStart, "standalone inline script
 const source = html.slice(scriptStart + 8, scriptEnd);
 new vm.Script(source, { filename: "index.html:inline-script" });
 
-function boot(webglMode, failShader = false, storage = new Map()) {
+function boot(webglMode, failShader = false, storage = new Map(), audioSupport = true) {
   const handlers = new Map();
   const elements = new Map();
   const frameQueue = [];
@@ -23,6 +23,29 @@ function boot(webglMode, failShader = false, storage = new Map()) {
     set(target, key, value) { target[key] = value; return true; }
   });
   let gpuDrawCount = 0;
+  const audioEvents = [];
+  class FakeAudioParam {
+    constructor() { this.value = 0; }
+    setTargetAtTime(value) { this.value = value; }
+    setValueAtTime(value) { this.value = value; }
+    linearRampToValueAtTime(value) { this.value = value; }
+  }
+  class FakeAudioNode {
+    constructor() { this.gain = new FakeAudioParam(); this.frequency = new FakeAudioParam(); this.Q = new FakeAudioParam(); this.type = "sine"; }
+    connect(target) { return target; }
+    start(when = 0) { audioEvents.push({ action: "start", when, type: this.type, frequency: this.frequency.value }); }
+    stop(when = 0) { audioEvents.push({ action: "stop", when }); }
+  }
+  class FakeAudioContext {
+    constructor() { this.sampleRate = 44100; this.currentTime = 0; this.destination = {}; this.state = "running"; }
+    createGain() { return new FakeAudioNode(); }
+    createBuffer() { const data = new Float32Array(64); return { getChannelData() { return data; } }; }
+    createBufferSource() { return new FakeAudioNode(); }
+    createBiquadFilter() { return new FakeAudioNode(); }
+    createOscillator() { return new FakeAudioNode(); }
+    resume() { this.state = "running"; return Promise.resolve(); }
+    suspend() { this.state = "suspended"; return Promise.resolve(); }
+  }
   const glContext = {
     VERTEX_SHADER:1, FRAGMENT_SHADER:2, COMPILE_STATUS:3, LINK_STATUS:4,
     ARRAY_BUFFER:5, STATIC_DRAW:6, FLOAT:7, TRIANGLE_STRIP:8,
@@ -77,9 +100,10 @@ function boot(webglMode, failShader = false, storage = new Map()) {
   const windowStub = {
     devicePixelRatio: 1,
     localStorage: storageApi,
+    AudioContext: audioSupport ? FakeAudioContext : undefined,
     addEventListener(type, callback) { handlers.set("window:" + type, callback); }
   };
-  const testSource = source.replace("updateStatus();\nrequestAnimationFrame(tick);", "updateStatus();\nwindow.__terrariumDebug = { herd, rex, brach, feedingPatches, updateEcosystem, updateHerdDynamics, saveWorldState };\nrequestAnimationFrame(tick);");
+  const testSource = source.replace("updateStatus();\nrequestAnimationFrame(tick);", "updateStatus();\nwindow.__terrariumDebug = { herd, rex, brach, spino, feedingPatches, updateEcosystem, updateHerdDynamics, saveWorldState, setSpinoCueTimer(value) { spinoCueTimer = value; } };\nrequestAnimationFrame(tick);");
   const sandbox = {
     window: windowStub,
     document,
@@ -95,6 +119,7 @@ function boot(webglMode, failShader = false, storage = new Map()) {
     handlers, elements, document, frameQueue, debug: windowStub.__terrariumDebug,
     qa: windowStub.__JURASSIC_TERRARIUM__,
     gpuDrawCount: () => gpuDrawCount,
+    audioEvents,
     step(timestamp) {
       const callback = frameQueue.shift();
       assert.ok(callback, "animation frame was scheduled");
@@ -109,15 +134,19 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "1.1.0");
+assert.equal(runtime.qa.version, "1.2.0");
 assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
+assert.ok(runtime.qa.getSnapshot().spino, "Spinosaurus actor is exposed");
+assert.ok(["shore_patrol","wade","rest"].includes(runtime.qa.getSnapshot().spino.mode), "Spinosaurus uses shoreline activity states");
+assert.equal(runtime.qa.getSnapshot().audio.enabled, false, "audio waits for an explicit user gesture");
 assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;
-assert.ok(status.includes("v1.1.0") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes("v1.2.0") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes(" · SPINO "), "Spinosaurus activity is visible");
 assert.ok(status.includes(" · REX "), "T. rex activity is visible");
 assert.ok(status.includes(" · BRACH "), "Brachiosaurus activity is visible");
 assert.ok(runtime.gpuDrawCount() > 0, "WebGL sky pass renders frames");
@@ -150,6 +179,23 @@ assert.equal(shaderFailure.elements.get("graphics").textContent, "CANVAS 2D ONLY
 shaderFailure.step(0);
 assert.equal(shaderFailure.gpuDrawCount(), 0, "shader compilation failure falls back to Canvas 2D");
 
+
+const audio = boot("none");
+assert.equal(audio.qa.getSnapshot().audio.available, true, "Web Audio capability is detected");
+audio.elements.get("sound").click();
+assert.equal(audio.qa.getSnapshot().audio.enabled, true, "sound starts only after the sound control is activated");
+audio.debug.spino.x = 0.86;
+audio.debug.spino.y = 0.70;
+audio.debug.setSpinoCueTimer(0);
+audio.debug.updateEcosystem(0.016);
+assert.equal(audio.qa.getSnapshot().audio.spinoCues, 1, "nearby Spinosaurus triggers its original melodic call");
+assert.ok(audio.audioEvents.filter(event => event.action === "start" && event.type === "square").length >= 7,
+  "Spinosaurus call schedules seven original square-wave notes");
+audio.elements.get("sound").click();
+assert.equal(audio.qa.getSnapshot().audio.enabled, false, "sound control mutes and suspends the audio engine");
+const silentFallback = boot("none", false, new Map(), false);
+assert.equal(silentFallback.qa.getSnapshot().audio.available, false, "missing Web Audio is detected");
+assert.equal(silentFallback.elements.get("sound").disabled, true, "unsupported audio control is disabled");
 
 const encounter = boot("webgl2");
 const actors = encounter.debug;
@@ -237,6 +283,9 @@ persistence.debug.herd[1].mode = "social";
 persistence.debug.herd[1].y = persistence.debug.herd[1].homeY + 0.01;
 persistence.debug.rex.x = 0.83;
 persistence.debug.brach.x = 0.25;
+persistence.debug.spino.x = 0.92;
+persistence.debug.spino.y = 0.72;
+persistence.debug.spino.mode = "wade";
 persistence.debug.feedingPatches[2].biomass = 0.2;
 persistence.elements.get("cycle").click();
 persistence.elements.get("storm").click();
@@ -257,6 +306,9 @@ assert.equal(resumed.debug.herd[1].mode, "social", "social activity survives rel
 assert.ok(Math.abs(resumed.debug.herd[1].y - (resumed.debug.herd[1].homeY + 0.01)) < 0.000001, "herd depth position survives reload");
 assert.ok(Math.abs(resumed.debug.rex.x - 0.83) < 0.000001, "predator position survives reload");
 assert.ok(Math.abs(resumed.debug.brach.x - 0.25) < 0.000001, "sauropod position survives reload");
+assert.ok(Math.abs(resumed.debug.spino.x - 0.92) < 0.000001, "Spinosaurus shoreline position survives reload");
+assert.equal(resumed.debug.spino.mode, "wade", "Spinosaurus shoreline activity survives reload");
+assert.ok(Math.abs(resumed.debug.spino.y - 0.72) < 0.000001, "Spinosaurus depth position survives reload");
 assert.ok(Math.abs(resumed.debug.feedingPatches[2].biomass - 0.2) < 0.01, "food biomass survives reload (allowing seconds of offline regrowth)");
 const offlineSave = JSON.parse(persistenceStore.get("jurassic-terrarium-world-v1"));
 offlineSave.savedAt = Date.now() - 60000;
@@ -281,7 +333,9 @@ assert.ok(lifecycleStore.has("jurassic-terrarium-world-v1"), "hidden-page transi
 console.log("PASS: inline script parses");
 console.log("PASS: WebGL2 and WebGL1 GPU sky passes render; Canvas-only and shader-failure fallbacks are retained");
 console.log("PASS: 30 seconds of mocked animation frames run without runtime errors");
-console.log("PASS: autonomous herd, rex and brach activity states are exposed");
+console.log("PASS: autonomous herd, rex, brach and Spinosaurus activity states are exposed");
+console.log("PASS: gesture-gated procedural wind, water, insect and rain audio; mute and silent fallback");
+console.log("PASS: Spinosaurus shoreline movement, original seven-note proximity cue and persistence");
 console.log("PASS: herd cohesion, separation, local alarm propagation and social contact");
 console.log("PASS: predator stalking escalates to a chase and prey flees");
 console.log("PASS: herbivores seek, consume and regrow procedural vegetation");

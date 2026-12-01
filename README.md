@@ -2,6 +2,14 @@
 
 A code-first, ambient dinosaur-island project. This repository is the working home for Jurassic Terrarium.
 
+## v1.2.0 — Spinosaurus shoreline life and procedural audio
+
+A fourth dinosaur group is now visible: a procedurally assembled Spinosaurus with a tall sail, elongated crocodilian-style rostrum, deep tail fin and a bounded shoreline range. Its ambient states are **shore patrol**, **wading** and **resting**; its position, depth and activity persist with the rest of the world. This is an early stylized silhouette, not a finished anatomical model.
+
+The scene now has optional, entirely synthesized ambient audio: filtered wind, water, a subtle insect tone, and a rain layer that follows the weather toggle. A new **Enable sound / Mute sound** control gates audio behind an explicit user gesture, avoiding autoplay. If Web Audio is unavailable, the control disables itself and the simulation remains silent.
+
+When the Spinosaurus is within the listening radius, it occasionally plays an original seven-note square-wave call with a retro phone-like character. The melody is newly composed and does not copy the Nokia ringtone. No external audio files or network assets are used. Audio output and timing have only been exercised with mocked Web Audio nodes; real speakers and the Samsung TV remain untested.
+
 ## v1.1.0 — herd cohesion and social signalling
 
 The Gallimimus-like herd now has a lightweight two-dimensional flocking layer: nearby animals gently steer toward local neighbours, avoid crowding, and remain within bounded home ranges. Brief social-contact states blend a subtle head-lowering pose between nearby animals. Threat awareness propagates locally from an alert or fleeing animal instead of requiring every dinosaur to be directly beside the T. rex. Herd depth positions and the social state are included in local saves. The read-only QA snapshot reports average nearest-neighbour spacing, alert count, social pairs and propagated alerts.
@@ -35,20 +43,20 @@ Open **[index.html](./index.html)** in a modern browser. The page is self-contai
 ### Included in this test
 
 - Procedurally drawn island, distant mountains, lagoon, waterfall, mist, clouds, forest, visitor-centre-inspired lodge, perimeter fence, service road, and safari vehicle.
-- Animated stylized Tyrannosaurus, Brachiosaurus, and Gallimimus-like herd.
+- Animated stylized Tyrannosaurus, Brachiosaurus, Gallimimus-like herd, and Spinosaurus shoreline visitor.
 - Deterministic per-animal activity state machines: herd foraging, walking, alert pauses, fleeing and rest; T. rex patrol, scan, stalking, close-range pursuit and rest; Brachiosaurus browsing, walking and rest.
 - Predator response: the herd raises alerts when the T. rex approaches; it can stalk a nearby animal, trigger a short pursuit, and cause the target to flee, with a cooldown to prevent constant re-triggering.
 - Six procedural feeding patches support herbivore target selection, approach movement, feeding/consumption, head-lowering poses, and gradual vegetation regrowth.
 - Smooth gait/browse blending, bounded roaming around each animal's home range, and a live behaviour readout.
 - Optional WebGL2/WebGL1 shader-rendered sky gradient, composited into the Canvas 2D scene; shader setup failures retain the Canvas 2D fallback.
-- Day/night toggle, tropical-rain toggle, pause/resume, camera-view shift, and keyboard shortcuts (**Space**, **N**, **R**).
+- Day/night toggle, tropical-rain toggle, pause/resume, camera-view shift, gesture-gated ambient sound, and keyboard shortcuts (**Space**, **N**, **R**).
 - Responsive canvas sizing and a capped device-pixel ratio for a lighter first-run experience.
 
 ### Run locally
 
 1. Download `index.html` from this repository.
 2. Open it in a current desktop or mobile browser.
-3. Use the on-screen controls, or Space / N / R on a keyboard.
+3. Use the on-screen controls, or Space / N / R on a keyboard. Select **Enable sound** once to start the procedural soundscape; select **Mute sound** to silence it.
 
 No build step or external dependency is required. A stable HTTP(S) origin is recommended for persistent world state; browser storage behaviour for direct `file://` pages varies. For a local test, run `python3 -m http.server 8000` from the repository root and open `http://localhost:8000/`.
 
@@ -60,11 +68,11 @@ Run the mocked browser/runtime smoke test with Node.js:
 node tests/behavior-smoke.mjs
 ```
 
-The test checks inline-script parsing, WebGL2/WebGL1/Canvas-only paths, shader-failure fallback, animation-frame execution, activity-state output, herd cohesion/separation, local alarm propagation, social contact and saved herd depth, predator pursuit/fleeing, food seeking, vegetation consumption/regrowth, local save/reload, offline regrowth, corrupt-save handling, storage denial, page lifecycle saves, and the main controls using stubbed browser APIs. It is not a substitute for a real browser/GPU test.
+The test checks inline-script parsing, WebGL2/WebGL1/Canvas-only paths, shader-failure fallback, animation-frame execution, Spinosaurus shoreline activity and persistence, gesture-gated procedural audio, the original seven-note proximity cue, mute and silent fallback, herd cohesion/separation, local alarm propagation, social contact and saved herd depth, predator pursuit/fleeing, food seeking, vegetation consumption/regrowth, local save/reload, offline regrowth, corrupt-save handling, storage denial, page lifecycle saves, and the main controls using stubbed browser APIs. It is not a substitute for a real browser/GPU or speaker test.
 
 ### Important limits
 
-This is an **early playable visual prototype**, not the promised photorealistic terrarium. Dinosaur bodies are assembled from procedural low-poly ellipsoid parts and projected through Canvas 2D; they are not finished anatomical models, true GPU 3D meshes, or skeletal rigs. The animals have deterministic ambient activity states and bounded roaming. Herbivores can seek nearby food patches, feed, lower their heads, and consume vegetation that gradually regrows. Successful predation, territorial boundaries and sound are not implemented. Basic herd cohesion, spacing, local alarm propagation and brief social contact are now simulated; this remains a small stylized behaviour model, not a complete ecological or anatomical simulation. Versioned local persistence now saves the current animals, activity states, feeding-patch biomass, and environment settings, but it has not been tested on the target TV. The current predator system models stalking and fleeing only; it does not simulate kills or carcass feeding. The scene remains a hybrid renderer: only the sky gradient uses an optional WebGL2/WebGL1 shader pass, while terrain, structures, weather, vegetation and dinosaur geometry are drawn through Canvas 2D. This is not a true 3D dinosaur renderer or evidence of TV compatibility. The researched 15-species living-dinosaur roster plus Pteranodon is documented, but only the T. rex, Brachiosaurus, and Gallimimus-like herd are currently represented in the running scene.
+This is an **early playable visual prototype**, not the promised photorealistic terrarium. Dinosaur bodies are assembled from procedural low-poly ellipsoid parts and projected through Canvas 2D; they are not finished anatomical models, true GPU 3D meshes, or skeletal rigs. The animals have deterministic ambient activity states and bounded roaming. Herbivores can seek nearby food patches, feed, lower their heads, and consume vegetation that gradually regrows. Successful predation and territorial boundaries are not implemented. Spinosaurus is now present as a fourth stylized dinosaur group with shoreline patrol/wading/rest states. The optional procedural soundscape uses Web Audio and starts only after a user gesture; its real output and support on the target TV have not been verified. Basic herd cohesion, spacing, local alarm propagation and brief social contact are now simulated; this remains a small stylized behaviour model, not a complete ecological or anatomical simulation. Versioned local persistence now saves the current animals, activity states, feeding-patch biomass, and environment settings, but it has not been tested on the target TV. The current predator system models stalking and fleeing only; it does not simulate kills or carcass feeding. The scene remains a hybrid renderer: only the sky gradient uses an optional WebGL2/WebGL1 shader pass, while terrain, structures, weather, vegetation and dinosaur geometry are drawn through Canvas 2D. This is not a true 3D dinosaur renderer or evidence of TV compatibility. The researched 15-species living-dinosaur roster plus Pteranodon is documented, but only four of the 15 dinosaur taxa are currently represented in the running scene: T. rex, Brachiosaurus, Gallimimus and Spinosaurus. Pteranodon and the remaining 11 dinosaur taxa are not yet implemented.
 
 The Samsung UN85TU7000FXZA browser has **not** been tested. Samsung's published 2020 TV web-engine baseline is Tizen 5.5 / Chromium M69; its documentation lists WebGL generally but does not establish WebGL2 for this target. Samsung's general specification lists 1920×1080 application resolution even on 4K models. See [TV compatibility notes](./docs/TV_COMPATIBILITY.md). Actual resolution, frame rate, remote-control navigation, sleep/wake behaviour, and long-duration stability remain unverified. Do not treat this prototype as a 4K/60–120 FPS or TV-validated build.
 
@@ -86,5 +94,6 @@ The Samsung UN85TU7000FXZA browser has **not** been tested. Samsung's published 
 - **v0.7.0** — procedural low-poly mesh renderer extended to the sauropod and herd groups.
 - **v0.8.0** — herbivores seek, approach and feed from six procedural vegetation patches; biomass is consumed and regrows, with visible head-lowering poses.
 - **v0.9.0** — read-only runtime diagnostics and a dependency-free browser visual smoke-test page for actual canvas pixels, frame progression, runtime errors, and ambient controls.
-- **v1.1.0** — local herd cohesion/separation steering, short social-contact states, nearby alarm propagation, depth-position persistence, and herd QA metrics.
 - **v1.0.0** — versioned local world persistence for animals, activity states, food biomass and environment settings; 15-second/event-driven saves, capped offline vegetation regrowth, malformed-save rejection, and storage-denial fallback.
+- **v1.1.0** — local herd cohesion/separation steering, short social-contact states, nearby alarm propagation, depth-position persistence, and herd QA metrics.
+- **v1.2.0** — procedural Spinosaurus shoreline actor with persistent patrol/wading/rest states, sail/rostrum/tail silhouette details, synthesized wind/water/insect/rain ambience, user-gesture audio gating, mute/suspend, and an original seven-note proximity call.

@@ -20,14 +20,14 @@ button:focus-visible{outline:2px solid #d5eaa0;outline-offset:2px}button:active{
 </style>
 </head>
 <body>
-<canvas id="world" aria-label="Animated procedural dinosaur island with a Tyrannosaurus, Brachiosaurus and Gallimimus herd"></canvas>
+<canvas id="world" aria-label="Animated procedural dinosaur island with Tyrannosaurus, Brachiosaurus, Gallimimus and Spinosaurus"></canvas>
 <header id="top">
   <div id="title" class="tag">JURASSIC TERRARIUM</div>
   <div id="clock" class="tag">08:30 · DAY</div>
   <div id="weather" class="tag">CLEAR SKIES</div>
   <div id="graphics" class="tag">CHECKING GPU</div>
   <nav id="controls" aria-label="Terrarium controls">
-    <button id="cycle">Night view</button><button id="storm">Start rain</button><button id="pause">Pause</button>
+    <button id="sound">Enable sound</button><button id="cycle">Night view</button><button id="storm">Start rain</button><button id="pause">Pause</button>
   </nav>
 </header>
 <div id="bottom">Ambient island preview · Tap the landscape to shift the camera view</div>
@@ -51,9 +51,80 @@ const herd=Array.from({length:9},(_,i)=>({x:.32+i*.027,homeX:.32+i*.027,y:.684+s
 const drops=Array.from({length:190},(_,i)=>({x:seeded(i+801),y:seeded(i+901),speed:.5+seeded(i+1001)*.8}));
 const rex={x:.72,homeX:.72,phase:0,seed:2501,transitions:0,mode:"patrol",modeTime:8,gait:1,browse:0,dir:1,speed:.0065,huntCooldown:0};
 const brach={x:.19,homeX:.19,phase:0,seed:3501,transitions:0,mode:"browse",modeTime:11,gait:.04,browse:1,dir:1,speed:.003,feedTarget:-1};
+const spino={x:.86,homeX:.86,y:.716,homeY:.716,phase:0,seed:4501,transitions:0,mode:"shore_patrol",modeTime:12,gait:.28,browse:0,dir:-1,speed:.0042};
 const feedingPatches=[.19,.285,.38,.475,.57,.66].map((x,i)=>({x,capacity:.78+seeded(i+1901)*.22,biomass:.78+seeded(i+2001)*.22,regrow:.0035+seeded(i+2101)*.0025,phase:seeded(i+2201)*6.28}));
 const SAVE_KEY="jurassic-terrarium-world-v1";
 let persistenceAvailable=false,persistenceStatus="not checked",lastSavedAt=0;
+const AudioCtor=window.AudioContext||window.webkitAudioContext;
+let audioContext=null,audioMaster=null,rainGain=null,audioEnabled=false;
+let audioStatus=typeof AudioCtor==="function"?"awaiting gesture":"unsupported",spinoCueCount=0;
+let spinoCueTimer=38+seeded(7711)*22;
+function syncAudioButton(){
+ const button=$("sound");
+ button.disabled=typeof AudioCtor!=="function";
+ button.textContent=audioEnabled?"Mute sound":(button.disabled?"Sound unavailable":"Enable sound");
+}
+function setAudioParam(param,value,timeConstant=.6){
+ if(!param)return;
+ if(typeof param.setTargetAtTime==="function"&&audioContext)param.setTargetAtTime(value,audioContext.currentTime,timeConstant);
+ else param.value=value;
+}
+function createNoiseLayer(buffer,filterType,frequency,volume){
+ const source=audioContext.createBufferSource();source.buffer=buffer;source.loop=true;
+ const filter=audioContext.createBiquadFilter();filter.type=filterType;filter.frequency.value=frequency;
+ const gain=audioContext.createGain();gain.gain.value=volume;
+ source.connect(filter);filter.connect(gain);gain.connect(audioMaster);source.start();
+ return {source,filter,gain};
+}
+function updateAudioRain(){
+ if(!rainGain||!audioContext)return;
+ setAudioParam(rainGain.gain,(audioEnabled&&isRaining)?0.052:0.0001,.8);
+}
+function toggleAudio(){
+ if(typeof AudioCtor!=="function"){audioStatus="unsupported";syncAudioButton();return false;}
+ try{
+  if(!audioContext){
+   audioContext=new AudioCtor();
+   audioMaster=audioContext.createGain();audioMaster.gain.value=.55;audioMaster.connect(audioContext.destination);
+   const length=Math.max(1,Math.floor((audioContext.sampleRate||44100)*2));
+   const noise=audioContext.createBuffer(1,length,audioContext.sampleRate||44100);
+   const samples=noise.getChannelData(0);
+   for(let i=0;i<samples.length;i++)samples[i]=(Math.random()*2-1)*.22;
+   createNoiseLayer(noise,"lowpass",245,.095);
+   createNoiseLayer(noise,"bandpass",610,.026);
+   const rain=createNoiseLayer(noise,"highpass",1450,.0001);rainGain=rain.gain;
+   const insect=audioContext.createOscillator();insect.type="sine";insect.frequency.value=3180;
+   const insectGain=audioContext.createGain();insectGain.gain.value=.00019;
+   insect.connect(insectGain);insectGain.connect(audioMaster);insect.start();
+   const pulse=audioContext.createOscillator();pulse.type="sine";pulse.frequency.value=3.7;
+   const pulseGain=audioContext.createGain();pulseGain.gain.value=.00013;
+   pulse.connect(pulseGain);pulseGain.connect(insectGain.gain);pulse.start();
+  }
+  audioEnabled=true;audioStatus="enabled";setAudioParam(audioMaster.gain,.55,.25);
+  const resumed=audioContext.resume();
+  if(resumed&&typeof resumed.catch==="function")resumed.catch(()=>{audioEnabled=false;audioStatus="resume blocked";syncAudioButton();});
+  updateAudioRain();syncAudioButton();return true;
+ }catch(error){audioEnabled=false;audioStatus="unavailable";syncAudioButton();return false;}
+}
+function playSpinoMelody(){
+ if(!audioEnabled||!audioContext||!audioMaster)return false;
+ // Original seven-note square-wave call; it deliberately does not reproduce the Nokia tune.
+ const notes=[659.25,783.99,987.77,1318.51,1174.66,880,659.25];
+ const lengths=[.12,.12,.2,.12,.2,.28,.36];
+ let offset=.025;
+ notes.forEach((frequency,index)=>{
+  const oscillator=audioContext.createOscillator(),gain=audioContext.createGain();
+  const start=audioContext.currentTime+offset,duration=lengths[index];
+  oscillator.type="square";oscillator.frequency.value=frequency;
+  gain.gain.value=.0001;oscillator.connect(gain);gain.connect(audioMaster);
+  if(typeof gain.gain.setValueAtTime==="function"&&typeof gain.gain.linearRampToValueAtTime==="function"){
+   gain.gain.setValueAtTime(.0001,start);gain.gain.linearRampToValueAtTime(.026,start+.012);
+   gain.gain.setValueAtTime(.026,start+duration-.025);gain.gain.linearRampToValueAtTime(.0001,start+duration);
+  }else gain.gain.value=.026;
+  oscillator.start(start);oscillator.stop(start+duration);offset+=duration+.045;
+ });
+ spinoCueCount++;return true;
+}
 function actorSaveState(actor){
  return {x:actor.x,y:Number.isFinite(actor.y)?actor.y:undefined,mode:actor.mode,modeTime:actor.modeTime,dir:actor.dir,phase:actor.phase,gait:actor.gait,browse:actor.browse,transitions:actor.transitions,feedTarget:actor.feedTarget==null?-1:actor.feedTarget,huntCooldown:Number.isFinite(actor.huntCooldown)?actor.huntCooldown:0};
 }
@@ -78,6 +149,7 @@ function syncEnvironmentControls(){
  $("storm").textContent=isRaining?"Stop rain":"Start rain";
  $("weather").textContent=isRaining?"TROPICAL RAIN":"CLEAR SKIES";
  canvas.style.transform="scale("+(camera===1?"1.018":camera===2?"1.035":"1")+")";
+ updateAudioRain();
 }
 function loadWorldState(){
  try{
@@ -100,6 +172,7 @@ function loadWorldState(){
   herd.forEach((actor,index)=>restoreActorState(actor,saved.herd[index],herdModes,.12));
   restoreActorState(rex,saved.rex,["patrol","scan","rest","stalk","hunt"],.24);
   restoreActorState(brach,saved.brach,["browse","walk","rest","feed"],.13);
+  if(saved.spino)restoreActorState(spino,saved.spino,["shore_patrol","wade","rest","scan"],.14);
   feedingPatches.forEach((patch,index)=>{
    const biomass=saved.food[index];
    if(Number.isFinite(biomass))patch.biomass=clamp(biomass,0,patch.capacity);
@@ -122,7 +195,7 @@ function saveWorldState(){
   if(!storage||typeof storage.setItem!=="function")throw new Error("Web Storage unavailable");
   const payload={
    schema:1,savedAt:Date.now(),isNight,isRaining,camera,
-   herd:herd.map(actorSaveState),rex:actorSaveState(rex),brach:actorSaveState(brach),
+   herd:herd.map(actorSaveState),rex:actorSaveState(rex),brach:actorSaveState(brach),spino:actorSaveState(spino),
    food:feedingPatches.map(patch=>patch.biomass)
   };
   storage.setItem(SAVE_KEY,JSON.stringify(payload));
@@ -155,6 +228,10 @@ function chooseNextActivity(actor,role){
   if(roll<.56){actor.mode="patrol";actor.modeTime=5+roll*7;}
   else if(roll<.83){actor.mode="scan";actor.modeTime=3+roll*5;}
   else{actor.mode="rest";actor.modeTime=5+roll*8;}
+ }else if(role==="spino"){
+  if(roll<.58){actor.mode="shore_patrol";actor.modeTime=7+roll*8;}
+  else if(roll<.84){actor.mode="wade";actor.modeTime=3+roll*5;}
+  else{actor.mode="rest";actor.modeTime=5+roll*7;}
  }else{
   if(roll<.65){actor.mode="browse";actor.modeTime=7+roll*8;}
   else if(roll<.88){actor.mode="walk";actor.modeTime=3+roll*5;}
@@ -191,7 +268,8 @@ function updateActor(actor,dt,role){
  }
  const fleeing=actor.mode==="flee";
  const pursuing=actor.mode==="stalk"||actor.mode==="hunt";
- const moving=actor.mode==="walk"||actor.mode==="patrol"||fleeing||pursuing||seekingFeed;
+ const spinoMoving=role==="spino"&&(actor.mode==="shore_patrol"||actor.mode==="wade");
+ const moving=actor.mode==="walk"||actor.mode==="patrol"||fleeing||pursuing||seekingFeed||spinoMoving;
  const targetGait=moving?1:((actor.mode==="alert"||actor.mode==="scan") ? 0.16 : 0);
  const targetBrowse=(actor.mode==="forage"||actor.mode==="browse"||actor.mode==="feed") ? 1 : (actor.mode==="social"?.28:0);
  actor.gait=mix(actor.gait,targetGait,dt*2.4);
@@ -200,9 +278,10 @@ function updateActor(actor,dt,role){
  if(moving){
   const speedFactor=fleeing?2.7:pursuing?1.35:(seekingFeed?0.72:1);
   actor.x+=actor.dir*actor.speed*speedFactor*dt;
-  const radius=role==="herd"?(fleeing?0.12:(seekingFeed?0.085:0.055)):(pursuing?0.24:(seekingFeed?0.13:0.075));
+  const radius=role==="herd"?(fleeing?0.12:(seekingFeed?0.085:0.055)):(role==="spino" ? 0.14 : (pursuing?0.24:(seekingFeed?0.13:0.075)));
   if(actor.x<actor.homeX-radius){actor.x=actor.homeX-radius;actor.dir=1;}
   if(actor.x>actor.homeX+radius){actor.x=actor.homeX+radius;actor.dir=-1;}
+  if(role==="spino")actor.y=mix(actor.y,actor.homeY+Math.sin(actor.phase*.62)*.003,dt*.55);
  }else if(patch&&actor.mode==="feed"){
   patch.biomass=Math.max(0,patch.biomass-dt*(role==="brach"?0.036:0.025));
   if(patch.biomass<=0.06){actor.feedTarget=-1;actor.modeTime=0;}
@@ -275,17 +354,19 @@ function updateEcosystem(dt){
  herd.forEach(actor=>updateActor(actor,dt,"herd"));
  updateActor(rex,dt,"rex");
  updateActor(brach,dt,"brach");
+ updateActor(spino,dt,"spino");
  updateHerdDynamics(dt);
+ if(audioEnabled){spinoCueTimer-=dt;if(spinoCueTimer<=0){const listeningDistance=Math.hypot(spino.x-.5,spino.y-.70);if(listeningDistance<.52){playSpinoMelody();spinoCueTimer=108+seeded(spinoCueCount+5001)*58;}else spinoCueTimer=9;}}
 }
 function activityName(mode){
- const names={forage:"FORAGING",browse:"BROWSING",feed:"FEEDING",walk:"MOVING",alert:"ALERT",rest:"RESTING",social:"SOCIALIZING",patrol:"PATROLLING",scan:"SCANNING",stalk:"STALKING",hunt:"HUNTING",flee:"FLEEING"};
+ const names={forage:"FORAGING",browse:"BROWSING",feed:"FEEDING",walk:"MOVING",alert:"ALERT",rest:"RESTING",social:"SOCIALIZING",patrol:"PATROLLING",scan:"SCANNING",stalk:"STALKING",hunt:"HUNTING",flee:"FLEEING",shore_patrol:"SHORE PATROL",wade:"WADING"};
  return names[mode]||mode.toUpperCase();
 }
 function updateStatus(){
  const counts={};
  herd.forEach(actor=>{counts[actor.mode]=(counts[actor.mode]||0)+1;});
  const herdMode=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||"forage";
- $("status").textContent="v1.1.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode);
+ $("status").textContent="v1.2.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
 }
 function createGpuBackground(){
  const fallback={label:"CANVAS 2D ONLY",render:()=>false};
@@ -525,6 +606,17 @@ function drawDino3D(x,y,scaleD,phase,dir,mode,gait,kind="rex",browse=0){
  });
 }
 
+function drawSpino(x,y,scaleD,phase,dir,mode,gait){
+ drawDino3D(x,y,scaleD,phase,dir,mode,gait,"rex",0);
+ const bob=Math.sin(phase*2)*.9*(.2+gait*.8);
+ ctx.save();ctx.translate(x*width,y*height+bob*scaleD);ctx.scale(scaleD*dir,scaleD);
+ // Original sail, elongated crocodilian rostrum and deep tail fin distinguish this shoreline predator.
+ ctx.beginPath();ctx.moveTo(-24,-7);ctx.quadraticCurveTo(-21,-24,-17,-36);ctx.quadraticCurveTo(-14,-45,-7,-40);ctx.quadraticCurveTo(1,-34,5,-44);ctx.quadraticCurveTo(12,-49,16,-35);ctx.quadraticCurveTo(20,-19,25,-7);ctx.closePath();
+ ctx.fillStyle=isNight?"#665344":"#786044";ctx.fill();ctx.strokeStyle=isNight?"#b09a70":"#b69a68";ctx.lineWidth=1.4;ctx.stroke();
+ ctx.beginPath();ctx.moveTo(36,-18);ctx.quadraticCurveTo(52,-19,66,-13);ctx.lineTo(65,-8);ctx.quadraticCurveTo(49,-8,36,-11);ctx.closePath();ctx.fillStyle=isNight?"#66765b":"#9b9a70";ctx.fill();
+ ctx.beginPath();ctx.moveTo(-68,2);ctx.quadraticCurveTo(-82,-2,-85,-10);ctx.quadraticCurveTo(-76,-9,-68,-3);ctx.closePath();ctx.fillStyle=isNight?"#59664c":"#71815a";ctx.fill();
+ ctx.restore();
+}
 function drawAnimals(){
  herd.forEach(a=>{
   const settle=a.mode==="rest"?.003:0;
@@ -534,6 +626,7 @@ function drawAnimals(){
  const brachSettle=brach.mode==="rest"?.004:0;
  drawDino3D(rex.x,.724+rexSettle,1.12,rex.phase,rex.dir,rex.mode,rex.gait);
  drawDino3D(brach.x,.656+brachSettle,1.0,brach.phase,brach.dir,brach.mode,brach.gait,"brach",brach.browse);
+ drawSpino(spino.x,spino.y,1.02,spino.phase,spino.dir,spino.mode,spino.gait);
 }
 function drawRain(){
  if(!isRaining)return;
@@ -565,21 +658,23 @@ function tick(now){
  render();renderedFrames++;requestAnimationFrame(tick);
 }
 loadWorldState();
+syncAudioButton();
 updateStatus();
 requestAnimationFrame(tick);
 if(typeof document.addEventListener==="function")document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="hidden")saveWorldState();});
 window.addEventListener("pagehide",saveWorldState);
+$("sound").addEventListener("click",toggleAudio);
 $("cycle").addEventListener("click",()=>{isNight=!isNight;syncEnvironmentControls();saveWorldState();});
 $("storm").addEventListener("click",()=>{isRaining=!isRaining;syncEnvironmentControls();saveWorldState();});
 $("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=paused?"Resume":"Pause";});
 canvas.addEventListener("pointerdown",()=>{camera=(camera+1)%3;syncEnvironmentControls();saveWorldState();});
 window.addEventListener("keydown",e=>{if(e.key===" "){e.preventDefault();$("pause").click();}if(e.key.toLowerCase()==="n")$("cycle").click();if(e.key.toLowerCase()==="r")$("storm").click();});
 window.__JURASSIC_TERRARIUM__=Object.freeze({
- version:"1.1.0",
+ version:"1.2.0",
  canvas,
- controls:Object.freeze({night:$("cycle"),rain:$("storm"),pause:$("pause")}),
+ controls:Object.freeze({sound:$("sound"),night:$("cycle"),rain:$("storm"),pause:$("pause")}),
  saveNow:saveWorldState,
- getSnapshot(){return {version:"1.1.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
+ getSnapshot(){return {version:"1.2.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
 });
 })();
 </script>

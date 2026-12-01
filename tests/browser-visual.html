@@ -47,7 +47,10 @@ async function run(){
   check("Animation frames are advancing",snapshot.renderedFrames>=30,snapshot.renderedFrames+" frames");
   check("Canvas has a usable backing size",snapshot.backingWidth>=320&&snapshot.backingHeight>=200,snapshot.backingWidth+"×"+snapshot.backingHeight);
   check("Renderer reports a supported path",/^(WEBGL2 ACTIVE|WEBGL1 ACTIVE|CANVAS 2D ONLY)/.test(snapshot.graphics),snapshot.graphics);
-  check("Expected prototype population exists",snapshot.herdCount===9&&snapshot.foodPatchCount===6,"9 herd / 1 T. rex / 1 Brachiosaurus / 6 food patches");
+  check("Expected prototype population exists",snapshot.herdCount===9&&snapshot.foodPatchCount===6&&!!snapshot.spino,"9 herd / T. rex / Brachiosaurus / Spinosaurus / 6 food patches");
+  check("Spinosaurus shoreline state is reported",!!snapshot.spino&&["shore_patrol","wade","rest"].includes(snapshot.spino.mode),snapshot.spino?snapshot.spino.mode:"missing");
+  check("Audio remains gesture-gated",!!snapshot.audio&&snapshot.audio.enabled===false,snapshot.audio?snapshot.audio.status:"missing");
+  check("Audio control is exposed",!!api.controls.sound&&typeof api.controls.sound.disabled==="boolean");
   const canvas=api.canvas;
   const context=canvas.getContext("2d",{willReadFrequently:true});
   const pixels=context.getImageData(0,0,canvas.width,canvas.height).data;

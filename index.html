@@ -600,6 +600,7 @@ function drawDino3D(x,y,scaleD,phase,dir,mode,gait,kind="rex",browse=0){
   });
  });
  projected.sort((a,b)=>a.z-b.z);
+ spinoRigRenderStats.projectedTriangles=projected.length;
  projected.forEach(face=>{
   const shade=face.light,rgb=face.color;
   ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();
@@ -681,6 +682,7 @@ function buildSpinoRigPose(phase,gait,mode){
  addLeg(-1,-7,stride*.7,true);addLeg(1,7,counter*.7,true);
  return {parts,bob,tailSway,stride,articulation};
 }
+let spinoRigRenderStats={projectedTriangles:0};
 function getSpinoRigSnapshot(phase,gait,mode){
  const pose=buildSpinoRigPose(phase,gait,mode);
  return {
@@ -689,6 +691,7 @@ function getSpinoRigSnapshot(phase,gait,mode){
   vertexCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.vertices.length,0),
   triangleCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.faces.length,0),
   meshNames:spinoRigMeshes.map(mesh=>mesh.name),
+  projectedTriangles:spinoRigRenderStats.projectedTriangles,
   gait:clamp(gait,0,1),
   tailSway:pose.tailSway,
   articulation:{...pose.articulation}
@@ -700,8 +703,8 @@ function drawSpino3D(x,y,scaleD,phase,dir,mode,gait){
   const a=points[0],b=points[1],c=points[2];
   const ux=b[0]-a[0],uy=b[1]-a[1],vx=c[0]-a[0],vy=c[1]-a[1];
   if((ux*vy-uy*vx)*dir<0)return;
-  const normalX=(uy*0-vy*0),normalY=(vx*0-ux*0);
-  const light=clamp(.68+Math.abs(normalX+normalY)*.0018+(a[3]+b[3]+c[3])*.002+(a[4]+b[4]+c[4])*.0015,.46,1.12);
+  const faceArea=Math.min(2400,Math.abs(ux*vy-uy*vx));
+  const light=clamp(.70+faceArea*.000035+(a[3]+b[3]+c[3])*.0012+(a[4]+b[4]+c[4])*.001,.48,1.10);
   projected.push({z:(a[2]+b[2]+c[2])/3+(depthBias||0),p:[a,b,c],light,color});
  }
  pose.parts.forEach(part=>{

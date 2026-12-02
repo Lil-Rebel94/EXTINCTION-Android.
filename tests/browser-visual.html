@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jurassic Terrarium — Browser Visual Smoke Test</title>
+<title>Jurassic Terrarium v1.3.0 — Browser Visual Smoke Test</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#101a17;color:#e8eee4;font:14px/1.5 system-ui,sans-serif;padding:18px}
 h1{font-size:20px;margin:0 0 5px}p{color:#b7c5b8;margin:0 0 14px}
@@ -49,6 +49,8 @@ async function run(){
   check("Renderer reports a supported path",/^(WEBGL2 ACTIVE|WEBGL1 ACTIVE|CANVAS 2D ONLY)/.test(snapshot.graphics),snapshot.graphics);
   check("Expected prototype population exists",snapshot.herdCount===9&&snapshot.foodPatchCount===6&&!!snapshot.spino,"9 herd / T. rex / Brachiosaurus / Spinosaurus / 6 food patches");
   check("Spinosaurus shoreline state is reported",!!snapshot.spino&&["shore_patrol","wade","rest"].includes(snapshot.spino.mode),snapshot.spino?snapshot.spino.mode:"missing");
+  check("Dedicated Spinosaurus 3D rig is active",!!snapshot.spinoRig&&snapshot.spinoRig.partCount>=30&&snapshot.spinoRig.meshCount===2,snapshot.spinoRig?snapshot.spinoRig.partCount+" parts / "+snapshot.spinoRig.meshCount+" meshes":"missing");
+  check("Spinosaurus geometry reaches the renderer",!!snapshot.spinoRig&&snapshot.spinoRig.projectedTriangles>0,snapshot.spinoRig?snapshot.spinoRig.projectedTriangles+" projected triangles":"missing");
   check("Audio remains gesture-gated",!!snapshot.audio&&snapshot.audio.enabled===false,snapshot.audio?snapshot.audio.status:"missing");
   check("Audio control is exposed",!!api.controls.sound&&typeof api.controls.sound.disabled==="boolean");
   const canvas=api.canvas;

@@ -2,13 +2,13 @@
 
 A code-first, ambient dinosaur-island project. This repository is the working home for Jurassic Terrarium.
 
-## v1.2.0 — Spinosaurus shoreline life and procedural audio
+## v1.3.0 — dedicated articulated Spinosaurus model
 
-A fourth dinosaur group is now visible: a procedurally assembled Spinosaurus with a tall sail, elongated crocodilian-style rostrum, deep tail fin and a bounded shoreline range. Its ambient states are **shore patrol**, **wading** and **resting**; its position, depth and activity persist with the rest of the world. This is an early stylized silhouette, not a finished anatomical model.
+Spinosaurus no longer reuses the Tyrannosaurus body template. It now has a separate procedural 3D model built from 35 ellipsoid/capsule anatomical parts plus two extruded polygon meshes: a dorsal sail and a mobile tail paddle. The head has an elongated rostrum and lower jaw; the model includes separate neck sections, paired forelimbs and hindlimbs, joints, feet and toes. A deterministic pose function drives alternating limb articulation, neck pitch, body bob and tail-fin sway across shore patrol, wading and resting states.
 
-The scene now has optional, entirely synthesized ambient audio: filtered wind, water, a subtle insect tone, and a rain layer that follows the weather toggle. A new **Enable sound / Mute sound** control gates audio behind an explicit user gesture, avoiding autoplay. If Web Audio is unavailable, the control disables itself and the simulation remains silent.
+The model is transformed and depth-sorted as 3D triangles, then projected into the existing Canvas 2D scene. This is a dedicated articulated 3D mesh/rig **on the CPU**, not a GPU dinosaur renderer or a photorealistic asset. The WebGL pass still renders only the sky. Keeping the current projection path preserves the existing browser fallback while the anatomy and animation are developed.
 
-When the Spinosaurus is within the listening radius, it occasionally plays an original seven-note square-wave call with a retro phone-like character. The melody is newly composed and does not copy the Nokia ringtone. No external audio files or network assets are used. Audio output and timing have only been exercised with mocked Web Audio nodes; real speakers and the Samsung TV remain untested.
+The QA interface now reports rig part/mesh/vertex/triangle counts and projected triangle count. Smoke tests check deterministic geometry, finite joint angles, separate sail/tail meshes, and gait-dependent hindlimb and tail motion. Real browser/GPU/TV rendering and performance remain unverified.
 
 ## v1.1.0 — herd cohesion and social signalling
 
@@ -96,4 +96,5 @@ The Samsung UN85TU7000FXZA browser has **not** been tested. Samsung's published 
 - **v0.9.0** — read-only runtime diagnostics and a dependency-free browser visual smoke-test page for actual canvas pixels, frame progression, runtime errors, and ambient controls.
 - **v1.0.0** — versioned local world persistence for animals, activity states, food biomass and environment settings; 15-second/event-driven saves, capped offline vegetation regrowth, malformed-save rejection, and storage-denial fallback.
 - **v1.1.0** — local herd cohesion/separation steering, short social-contact states, nearby alarm propagation, depth-position persistence, and herd QA metrics.
-- **v1.2.0** — procedural Spinosaurus shoreline actor with persistent patrol/wading/rest states, sail/rostrum/tail silhouette details, synthesized wind/water/insect/rain ambience, user-gesture audio gating, mute/suspend, and an original seven-note proximity call.
+- **v1.2.0** — procedural Spinosaurus shoreline actor with persistent patrol/wading/rest states, synthesized wind/water/insect/rain ambience, gesture-gated audio and an original seven-note proximity call.
+- **v1.3.0** — replaced the shared T. rex-based Spinosaurus silhouette with a dedicated 35-part articulated 3D mesh/rig, extruded dorsal sail and animated tail-paddle meshes, limb/neck gait poses, projected-geometry diagnostics and deterministic rig tests.

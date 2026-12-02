@@ -31,7 +31,7 @@ button:focus-visible{outline:2px solid #d5eaa0;outline-offset:2px}button:active{
   </nav>
 </header>
 <div id="bottom">Ambient island preview · Tap the landscape to shift the camera view</div>
-<div id="status">PROCEDURAL AMBIENT BUILD · v1.1.0</div>
+<div id="status">PROCEDURAL AMBIENT BUILD · v1.3.0</div>
 <script>
 (function(){
 "use strict";
@@ -367,7 +367,7 @@ function updateStatus(){
  const counts={};
  herd.forEach(actor=>{counts[actor.mode]=(counts[actor.mode]||0)+1;});
  const herdMode=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||"forage";
- $("status").textContent="v1.2.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
+ $("status").textContent="v1.3.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
 }
 function createGpuBackground(){
  const fallback={label:"CANVAS 2D ONLY",render:()=>false};
@@ -607,18 +607,134 @@ function drawDino3D(x,y,scaleD,phase,dir,mode,gait,kind="rex",browse=0){
  });
 }
 
+function makeSpinoExtrudedMesh(name,outline,depth,color,pivot){
+ const vertices=[],faces=[],n=outline.length;
+ outline.forEach(point=>vertices.push([point[0],point[1],-depth*.5]));
+ outline.forEach(point=>vertices.push([point[0],point[1],depth*.5]));
+ const center=outline.reduce((sum,point)=>[sum[0]+point[0]/n,sum[1]+point[1]/n],[0,0]);
+ const frontCenter=vertices.length;vertices.push([center[0],center[1],-depth*.5]);
+ const backCenter=vertices.length;vertices.push([center[0],center[1],depth*.5]);
+ for(let i=0;i<n;i++){
+  const next=(i+1)%n;
+  faces.push([frontCenter,i,next],[backCenter,n+next,n+i]);
+  faces.push([i,n+i,n+next],[i,n+next,next]);
+ }
+ return {name,vertices,faces,color,pivot:pivot||[0,0]};
+}
+const spinoRigMeshes=[
+ makeSpinoExtrudedMesh("dorsal-sail",[[-25,-8],[-22,-25],[-17,-39],[-11,-34],[-5,-46],[2,-39],[9,-43],[16,-27],[21,-8]],4,[119,78,49],[0,0]),
+ makeSpinoExtrudedMesh("tail-paddle",[[-69,-4],[-78,-13],[-87,-12],[-85,-4],[-81,6],[-73,9]],5,[104,124,83],[-69,-4])
+];
+function spinoSegmentPart(start,end,radius,depth,color){
+ const dx=end[0]-start[0],dy=end[1]-start[1],dz=(end[2]||0)-(start[2]||0);
+ return {
+  p:[(start[0]+end[0])*.5,(start[1]+end[1])*.5,((start[2]||0)+(end[2]||0))*.5],
+  r:[0,0,Math.atan2(-dx,dy)],
+  s:[radius,Math.hypot(dx,dy)*.5+radius*.28,depth],
+  c:color
+ };
+}
+function buildSpinoRigPose(phase,gait,mode){
+ const g=clamp(gait,0,1),stride=Math.sin(phase*3)*g,counter=-stride;
+ const bob=Math.sin(phase*2)*.8*(.16+g*.84);
+ const tailSway=Math.sin(phase*1.55)*(.025+.125*g);
+ const neckPitch=mode==="rest"?.09:(mode==="wade"?-.035:Math.sin(phase*1.2)*.025);
+ const green=[91,112,76],greenLight=[111,130,88],greenDark=[75,96,66],jaw=[151,145,111],claw=[191,177,139];
+ const parts=[
+  {p:[0,-11,0],r:[0,0,0],s:[27,14,12],c:green},
+  {p:[17,-14,0],r:[0,0,.04],s:[14,10,9],c:greenLight},
+  {p:[-19,-10,0],r:[0,0,-.03],s:[14,10,9],c:greenDark},
+  spinoSegmentPart([-22,-10,0],[-42,-7,0],4.8,8,greenDark),
+  spinoSegmentPart([-42,-7,0],[-62,-4,0],3.4,6,green),
+  spinoSegmentPart([-61,-4,0],[-78,-3,0],2.2,4,greenLight),
+  spinoSegmentPart([15,-15,0],[29,-20,0],5.8,7,greenLight),
+  spinoSegmentPart([29,-20,0],[40,-22-neckPitch*9,0],4.6,6,green),
+  {p:[45,-23-neckPitch*8,0],r:[0,0,-.025+neckPitch],s:[9,4.4,5.4],c:greenLight},
+  {p:[55,-22-neckPitch*8,0],r:[0,0,-.015+neckPitch*.5],s:[12,2.8,4.4],c:green},
+  {p:[53,-18-neckPitch*8,0],r:[0,0,.02],s:[11,1.8,4],c:jaw},
+  {p:[44,-27-neckPitch*8,-4.5],r:[0,0,0],s:[1.7,1.7,1.4],c:[225,190,117]},
+  {p:[44,-27-neckPitch*8,4.5],r:[0,0,0],s:[1.7,1.7,1.4],c:[225,190,117]},
+  {p:[57,-24-neckPitch*8,-3.2],r:[0,0,0],s:[1.1,1.1,1.1],c:greenDark},
+  {p:[57,-24-neckPitch*8,3.2],r:[0,0,0],s:[1.1,1.1,1.1],c:greenDark}
+ ];
+ const articulation={hindLeft:0,hindRight:0,foreLeft:0,foreRight:0,neck:neckPitch,tail:tailSway};
+ function addLeg(side,z,step,fore){
+  if(fore){
+   const shoulder=[17,-8,z],elbow=[20,-1+step*1.5,z],wrist=[25,5-step*1.2,z],hand=[29,7-step,z];
+   const upper=spinoSegmentPart(shoulder,elbow,3.1,3.4,greenLight);
+   const lower=spinoSegmentPart(elbow,wrist,2.35,2.8,green);
+   parts.push(upper,lower,{p:hand,r:[0,0,-.12+step*.08],s:[3.8,2.2,3],c:greenLight});
+   parts.push({p:[hand[0]+2,hand[1]+1,z-1],r:[0,0,.18],s:[2.1,1,1.2],c:claw});
+   articulation[side<0?"foreLeft":"foreRight"]=upper.r[2]+lower.r[2];
+  }else{
+   const hip=[-13,-4,z],knee=[-14+step*2,10+step*3.6,z],ankle=[-8-step*1.4,22-step*2.1,z],foot=[-1-step*1.8,26-step*2,z];
+   const upper=spinoSegmentPart(hip,knee,5.1,4.8,greenDark);
+   const lower=spinoSegmentPart(knee,ankle,3.7,3.8,green);
+   parts.push(upper,lower,{p:foot,r:[0,0,-.08-step*.08],s:[7.8,2.8,4.5],c:greenLight});
+   for(let toe=0;toe<3;toe++){
+    parts.push({p:[foot[0]+4+toe*.25,foot[1]+.7,z+(toe-1)*2.2],r:[0,0,-.12],s:[3.1,1.15,1.05],c:claw});
+   }
+   articulation[side<0?"hindLeft":"hindRight"]=upper.r[2]+lower.r[2];
+  }
+ }
+ addLeg(-1,-7,stride,false);addLeg(1,7,counter,false);
+ addLeg(-1,-7,stride*.7,true);addLeg(1,7,counter*.7,true);
+ return {parts,bob,tailSway,stride,articulation};
+}
+function getSpinoRigSnapshot(phase,gait,mode){
+ const pose=buildSpinoRigPose(phase,gait,mode);
+ return {
+  partCount:pose.parts.length,
+  meshCount:spinoRigMeshes.length,
+  vertexCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.vertices.length,0),
+  triangleCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.faces.length,0),
+  meshNames:spinoRigMeshes.map(mesh=>mesh.name),
+  gait:clamp(gait,0,1),
+  tailSway:pose.tailSway,
+  articulation:{...pose.articulation}
+ };
+}
+function drawSpino3D(x,y,scaleD,phase,dir,mode,gait){
+ const pose=buildSpinoRigPose(phase,gait,mode),projected=[];
+ function addFace(points,color,depthBias){
+  const a=points[0],b=points[1],c=points[2];
+  const ux=b[0]-a[0],uy=b[1]-a[1],vx=c[0]-a[0],vy=c[1]-a[1];
+  if((ux*vy-uy*vx)*dir<0)return;
+  const normalX=(uy*0-vy*0),normalY=(vx*0-ux*0);
+  const light=clamp(.68+Math.abs(normalX+normalY)*.0018+(a[3]+b[3]+c[3])*.002+(a[4]+b[4]+c[4])*.0015,.46,1.12);
+  projected.push({z:(a[2]+b[2]+c[2])/3+(depthBias||0),p:[a,b,c],light,color});
+ }
+ pose.parts.forEach(part=>{
+  const [px,py,pz]=part.p,[rx,ry,rz]=part.r,[sx,sy,sz]=part.s;
+  const cr=Math.cos(rx),sr=Math.sin(rx),cy=Math.cos(ry),sinY=Math.sin(ry),cz=Math.cos(rz),szn=Math.sin(rz);
+  const points=dinoSphere.v.map(v=>{
+   let X=v[0]*sx,Y=v[1]*sy,Z=v[2]*sz;
+   let yy=Y*cr-Z*sr,zz=Y*sr+Z*cr,oldX=X;
+   X=oldX*cy+zz*sinY;zz=-oldX*sinY+zz*cy;
+   const xx=X*cz-yy*szn,y2=X*szn+yy*cz,depth=zz+pz,perspective=1+depth*.002;
+   return [x*width+(px+xx)*dir*scaleD*perspective,y*height+(py+y2+pose.bob)*scaleD*perspective,depth,xx,y2];
+  });
+  dinoSphere.faces.forEach(face=>addFace([points[face[0]],points[face[1]],points[face[2]]],part.c,0));
+ });
+ spinoRigMeshes.forEach(mesh=>{
+  const rotation=mesh.name==="tail-paddle"?pose.tailSway:0,cos=Math.cos(rotation),sin=Math.sin(rotation);
+  const points=mesh.vertices.map(vertex=>{
+   const dx=vertex[0]-mesh.pivot[0],dy=vertex[1]-mesh.pivot[1];
+   const px=mesh.pivot[0]+dx*cos-dy*sin,py=mesh.pivot[1]+dx*sin+dy*cos;
+   const depth=vertex[2],perspective=1+depth*.002;
+   return [x*width+px*dir*scaleD*perspective,y*height+(py+pose.bob)*scaleD*perspective,depth,px,py];
+  });
+  mesh.faces.forEach(face=>addFace([points[face[0]],points[face[1]],points[face[2]]],mesh.color,mesh.name==="dorsal-sail"?-1.5:1));
+ });
+ projected.sort((a,b)=>a.z-b.z);
+ projected.forEach(face=>{
+  const shade=face.light,rgb=face.color;
+  ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();
+  ctx.fillStyle="rgb("+rgb.map(n=>Math.round(n*shade)).join(",")+")";ctx.fill();
+ });
+}
 function drawSpino(x,y,scaleD,phase,dir,mode,gait){
- drawDino3D(x,y,scaleD,phase,dir,mode,gait,"rex",0);
- const bob=Math.sin(phase*2)*.9*(.2+gait*.8);
- ctx.save();ctx.translate(x*width,y*height+bob*scaleD);ctx.scale(scaleD*dir,scaleD);
- // Original sail, elongated crocodilian rostrum and deep tail fin distinguish this shoreline predator.
- ctx.beginPath();ctx.moveTo(-24,-7);ctx.quadraticCurveTo(-21,-24,-17,-36);ctx.quadraticCurveTo(-14,-45,-7,-40);ctx.quadraticCurveTo(1,-34,5,-44);ctx.quadraticCurveTo(12,-49,16,-35);ctx.quadraticCurveTo(20,-19,25,-7);ctx.closePath();
- ctx.fillStyle=isNight?"#665344":"#786044";ctx.fill();ctx.strokeStyle=isNight?"#b09a70":"#b69a68";ctx.lineWidth=1.4;ctx.stroke();
- ctx.beginPath();ctx.moveTo(24,5);ctx.quadraticCurveTo(32,-2,43,2);ctx.quadraticCurveTo(57,4,68,9);ctx.lineTo(66,14);ctx.quadraticCurveTo(49,12,35,13);ctx.lineTo(24,10);ctx.closePath();ctx.fillStyle=isNight?"#66765b":"#71875a";ctx.fill();
- oval(36,4,1.7,1.7,"#f0d38b");
- ctx.beginPath();ctx.moveTo(39,13);ctx.lineTo(65,15);ctx.lineTo(62,18);ctx.lineTo(43,16);ctx.closePath();ctx.fillStyle=isNight?"#aa9974":"#c5b18a";ctx.fill();
- ctx.beginPath();ctx.moveTo(-68,2);ctx.quadraticCurveTo(-82,-2,-85,-10);ctx.quadraticCurveTo(-76,-9,-68,-3);ctx.closePath();ctx.fillStyle=isNight?"#59664c":"#71815a";ctx.fill();
- ctx.restore();
+ drawSpino3D(x,y,scaleD,phase,dir,mode,gait);
 }
 function drawAnimals(){
  herd.forEach(a=>{
@@ -673,11 +789,12 @@ $("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=p
 canvas.addEventListener("pointerdown",()=>{camera=(camera+1)%3;syncEnvironmentControls();saveWorldState();});
 window.addEventListener("keydown",e=>{if(e.key===" "){e.preventDefault();$("pause").click();}if(e.key.toLowerCase()==="n")$("cycle").click();if(e.key.toLowerCase()==="r")$("storm").click();});
 window.__JURASSIC_TERRARIUM__=Object.freeze({
- version:"1.2.0",
+ version:"1.3.0",
  canvas,
  controls:Object.freeze({sound:$("sound"),night:$("cycle"),rain:$("storm"),pause:$("pause")}),
  saveNow:saveWorldState,
- getSnapshot(){return {version:"1.2.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
+ getSpinoRigSnapshot(phase=spino.phase,gait=spino.gait,mode=spino.mode){return getSpinoRigSnapshot(phase,gait,mode);},
+ getSnapshot(){return {version:"1.3.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},spinoRig:getSpinoRigSnapshot(spino.phase,spino.gait,spino.mode),audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
 });
 })();
 </script>

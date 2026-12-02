@@ -134,18 +134,31 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "1.2.0");
+assert.equal(runtime.qa.version, "1.3.0");
 assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
 assert.ok(runtime.qa.getSnapshot().spino, "Spinosaurus actor is exposed");
 assert.ok(["shore_patrol","wade","rest"].includes(runtime.qa.getSnapshot().spino.mode), "Spinosaurus uses shoreline activity states");
+const spinoRig = runtime.qa.getSnapshot().spinoRig;
+assert.ok(spinoRig.partCount >= 30, "Spinosaurus has its own multi-part anatomical rig");
+assert.equal(spinoRig.meshCount, 2, "Spinosaurus has dedicated sail and tail-paddle meshes");
+assert.deepEqual(Array.from(spinoRig.meshNames), ["dorsal-sail", "tail-paddle"]);
+assert.ok(spinoRig.vertexCount >= 30 && spinoRig.triangleCount >= 50, "procedural sail and tail meshes contain 3D geometry");
+assert.ok(spinoRig.projectedTriangles > 0, "dedicated Spinosaurus geometry is projected and drawn");
+const spinoRestPose = runtime.qa.getSpinoRigSnapshot(1, 0, "rest");
+const spinoWalkPose = runtime.qa.getSpinoRigSnapshot(1, 1, "shore_patrol");
+assert.ok(Math.abs(spinoWalkPose.articulation.hindLeft - spinoRestPose.articulation.hindLeft) > 0.01,
+  "hind-limb joints articulate between rest and walking poses");
+assert.ok(Math.abs(spinoWalkPose.tailSway - spinoRestPose.tailSway) > 0.05,
+  "tail paddle animation responds to gait");
+assert.ok(Object.values(spinoWalkPose.articulation).every(Number.isFinite), "all rig joint angles remain finite");
 assert.equal(runtime.qa.getSnapshot().audio.enabled, false, "audio waits for an explicit user gesture");
 assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;
-assert.ok(status.includes("v1.2.0") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes("v1.3.0") && status.includes("HERD "), "version and herd activity are visible");
 assert.ok(status.includes(" · SPINO "), "Spinosaurus activity is visible");
 assert.ok(status.includes(" · REX "), "T. rex activity is visible");
 assert.ok(status.includes(" · BRACH "), "Brachiosaurus activity is visible");
@@ -335,6 +348,7 @@ console.log("PASS: WebGL2 and WebGL1 GPU sky passes render; Canvas-only and shad
 console.log("PASS: 30 seconds of mocked animation frames run without runtime errors");
 console.log("PASS: autonomous herd, rex, brach and Spinosaurus activity states are exposed");
 console.log("PASS: gesture-gated procedural wind, water, insect and rain audio; mute and silent fallback");
+console.log("PASS: dedicated Spinosaurus 35-part rig, extruded sail/tail meshes, projected triangles and gait articulation");
 console.log("PASS: Spinosaurus shoreline movement, original seven-note proximity cue and persistence");
 console.log("PASS: herd cohesion, separation, local alarm propagation and social contact");
 console.log("PASS: predator stalking escalates to a chase and prey flees");

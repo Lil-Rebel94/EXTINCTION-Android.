@@ -600,7 +600,6 @@ function drawDino3D(x,y,scaleD,phase,dir,mode,gait,kind="rex",browse=0){
   });
  });
  projected.sort((a,b)=>a.z-b.z);
- spinoRigRenderStats.projectedTriangles=projected.length;
  projected.forEach(face=>{
   const shade=face.light,rgb=face.color;
   ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();
@@ -730,6 +729,7 @@ function drawSpino3D(x,y,scaleD,phase,dir,mode,gait){
   mesh.faces.forEach(face=>addFace([points[face[0]],points[face[1]],points[face[2]]],mesh.color,mesh.name==="dorsal-sail"?-1.5:1));
  });
  projected.sort((a,b)=>a.z-b.z);
+ spinoRigRenderStats.projectedTriangles=projected.length;
  projected.forEach(face=>{
   const shade=face.light,rgb=face.color;
   ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();

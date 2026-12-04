@@ -22,7 +22,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     get(target, key) { return key in target ? target[key] : noop; },
     set(target, key, value) { target[key] = value; return true; }
   });
-  let gpuDrawCount = 0;
+  let gpuDrawCount = 0, dynamicUploads = 0, dynamicDrawCount = 0;
   const audioEvents = [];
   class FakeAudioParam {
     constructor() { this.value = 0; }
@@ -48,7 +48,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
   }
   const glContext = {
     VERTEX_SHADER:1, FRAGMENT_SHADER:2, COMPILE_STATUS:3, LINK_STATUS:4,
-    ARRAY_BUFFER:5, STATIC_DRAW:6, FLOAT:7, TRIANGLE_STRIP:8,
+    ARRAY_BUFFER:5, STATIC_DRAW:6, FLOAT:7, TRIANGLE_STRIP:8, DYNAMIC_DRAW:9, TRIANGLES:10, COLOR_BUFFER_BIT:11,
     createShader(type) { return { type }; },
     shaderSource(shader, source) { shader.source = source; },
     compileShader(shader) { shader.compiled = true; },
@@ -58,11 +58,11 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     attachShader() {}, linkProgram() {},
     getProgramParameter() { return true; },
     getProgramInfoLog() { return ""; },
-    createBuffer() { return {}; }, bindBuffer() {}, bufferData() {},
+    createBuffer() { return {}; }, bindBuffer() {}, bufferData(target,data,usage) { if(usage===9){dynamicUploads++;assert.ok(data.length>0,"dynamic mesh upload contains vertices");} }, clearColor() {}, clear() {},
     getAttribLocation() { return 0; }, getUniformLocation() { return {}; },
     viewport() {}, useProgram() {}, enableVertexAttribArray() {},
     vertexAttribPointer() {}, uniform1f() {},
-    drawArrays() { gpuDrawCount++; }
+    drawArrays(mode,first,count) { gpuDrawCount++; if(mode===10){dynamicDrawCount++;assert.ok(count>=3,"dynamic mesh draws triangles");} }
   };
 
   function element(id) {
@@ -119,6 +119,8 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     handlers, elements, document, frameQueue, debug: windowStub.__terrariumDebug,
     qa: windowStub.__JURASSIC_TERRARIUM__,
     gpuDrawCount: () => gpuDrawCount,
+    dynamicUploads: () => dynamicUploads,
+    dynamicDrawCount: () => dynamicDrawCount,
     audioEvents,
     step(timestamp) {
       const callback = frameQueue.shift();
@@ -134,7 +136,7 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "1.3.0");
+assert.equal(runtime.qa.version, "1.4.0");
 assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
@@ -145,7 +147,9 @@ assert.ok(spinoRig.partCount >= 30, "Spinosaurus has its own multi-part anatomic
 assert.equal(spinoRig.meshCount, 2, "Spinosaurus has dedicated sail and tail-paddle meshes");
 assert.deepEqual(Array.from(spinoRig.meshNames), ["dorsal-sail", "tail-paddle"]);
 assert.ok(spinoRig.vertexCount >= 30 && spinoRig.triangleCount >= 50, "procedural sail and tail meshes contain 3D geometry");
-assert.ok(spinoRig.projectedTriangles > 0, "dedicated Spinosaurus geometry is projected and drawn");
+assert.ok(spinoRig.projectedTriangles > 0, "dedicated Spinosaurus geometry is projected");
+assert.ok(spinoRig.gpuVertices > 0 && spinoRig.gpuDraws > 0, "Spinosaurus geometry is submitted through the dynamic GPU pass");
+assert.ok(runtime.dynamicUploads() > 0 && runtime.dynamicDrawCount() > 0, "dynamic vertex buffer is uploaded and drawn");
 const spinoRestPose = runtime.qa.getSpinoRigSnapshot(1, 0, "rest");
 const spinoWalkPose = runtime.qa.getSpinoRigSnapshot(1, 1, "shore_patrol");
 assert.ok(Math.abs(spinoWalkPose.articulation.hindLeft - spinoRestPose.articulation.hindLeft) > 0.01,
@@ -158,7 +162,7 @@ assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;
-assert.ok(status.includes("v1.3.0") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes("v1.4.0") && status.includes("HERD "), "version and herd activity are visible");
 assert.ok(status.includes(" · SPINO "), "Spinosaurus activity is visible");
 assert.ok(status.includes(" · REX "), "T. rex activity is visible");
 assert.ok(status.includes(" · BRACH "), "Brachiosaurus activity is visible");
@@ -182,15 +186,17 @@ runtime.handlers.get("world:pointerdown")?.();
 assert.ok(runtime.elements.get("world").style.transform.startsWith("scale("), "camera control responds");
 
 const webgl2 = boot("webgl2");
-assert.equal(webgl2.elements.get("graphics").textContent, "WEBGL2 ACTIVE · GPU SKY");
+assert.equal(webgl2.elements.get("graphics").textContent, "WEBGL2 ACTIVE · GPU SKY + SPINO MESH");
 webgl2.step(0);
 assert.ok(webgl2.gpuDrawCount() > 0, "WebGL2 sky pass renders a frame");
+assert.ok(webgl2.dynamicDrawCount() > 0, "WebGL2 dynamic Spinosaurus pass renders");
 const canvasOnly = boot("none");
 assert.equal(canvasOnly.elements.get("graphics").textContent, "CANVAS 2D ONLY");
 const shaderFailure = boot("webgl2", true);
 assert.equal(shaderFailure.elements.get("graphics").textContent, "CANVAS 2D ONLY");
 shaderFailure.step(0);
 assert.equal(shaderFailure.gpuDrawCount(), 0, "shader compilation failure falls back to Canvas 2D");
+assert.equal(shaderFailure.dynamicDrawCount(), 0, "shader failure disables the dynamic mesh pass too");
 
 
 const audio = boot("none");

@@ -1,3 +1,9 @@
+## v1.4.0 — shared-context dynamic WebGL Spinosaurus pass
+
+The dedicated Spinosaurus triangle stream now uses a second shader program and a reusable dynamic vertex buffer on the **same WebGL1/WebGL2 context** already used for the sky. CPU code still evaluates the articulated rig, transforms its parts, depth-sorts triangles and produces screen-space positions/colors; those vertices are uploaded with `DYNAMIC_DRAW` and rasterized by the GPU. The GPU overlay is cleared transparent and composited over the Canvas scene before atmospheric mist/vignette. The old CPU triangle painter remains the Canvas-only fallback when WebGL setup or either shader program fails. No second graphics context is created.
+
+This is a hybrid CPU-pose/GPU-raster pipeline, not GPU skeletal skinning. Terrain, park set dressing and the other dinosaurs remain Canvas 2D. Actual browser/GPU/TV performance and visual parity are not yet verified.
+
 # Jurassic Terrarium
 
 A code-first, ambient dinosaur-island project. This repository is the working home for Jurassic Terrarium.

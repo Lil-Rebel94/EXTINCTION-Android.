@@ -31,7 +31,7 @@ button:focus-visible{outline:2px solid #d5eaa0;outline-offset:2px}button:active{
   </nav>
 </header>
 <div id="bottom">Ambient island preview · Tap the landscape to shift the camera view</div>
-<div id="status">PROCEDURAL AMBIENT BUILD · v1.3.0</div>
+<div id="status">PROCEDURAL AMBIENT BUILD · v1.4.0</div>
 <script>
 (function(){
 "use strict";
@@ -367,13 +367,13 @@ function updateStatus(){
  const counts={};
  herd.forEach(actor=>{counts[actor.mode]=(counts[actor.mode]||0)+1;});
  const herdMode=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||"forage";
- $("status").textContent="v1.3.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
+ $("status").textContent="v1.4.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
 }
 function createGpuBackground(){
  const fallback={label:"CANVAS 2D ONLY",render:()=>false};
  try{
   const gpuCanvas=document.createElement("canvas");
-  const options={alpha:false,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:true,powerPreference:"low-power"};
+  const options={alpha:true,antialias:false,depth:false,stencil:false,preserveDrawingBuffer:true,powerPreference:"low-power"};
   let gl=null,version=0;
   try{gl=gpuCanvas.getContext("webgl2",options);if(gl)version=2;}catch(error){}
   if(!gl){try{gl=gpuCanvas.getContext("webgl",options)||gpuCanvas.getContext("experimental-webgl",options);if(gl)version=1;}catch(error){}}
@@ -398,6 +398,12 @@ function createGpuBackground(){
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
   const position=gl.getAttribLocation(program,"a_position");
   const nightUniform=gl.getUniformLocation(program,"u_night");
+  const sv=version===2?"#version 300 es\nin vec2 a_position;in vec3 a_color;out vec3 v_color;void main(){v_color=a_color;gl_Position=vec4(a_position,0.,1.);}":"attribute vec2 a_position;attribute vec3 a_color;varying vec3 v_color;void main(){v_color=a_color;gl_Position=vec4(a_position,0.,1.);}";
+  const sf=version===2?"#version 300 es\nprecision mediump float;in vec3 v_color;out vec4 outColor;void main(){outColor=vec4(v_color,1.);}":"precision mediump float;varying vec3 v_color;void main(){gl_FragColor=vec4(v_color,1.);}";
+  const sp=gl.createProgram();gl.attachShader(sp,compile(gl.VERTEX_SHADER,sv));gl.attachShader(sp,compile(gl.FRAGMENT_SHADER,sf));gl.linkProgram(sp);
+  if(!gl.getProgramParameter(sp,gl.LINK_STATUS))throw new Error("Spino shader link failed");
+  const sb=gl.createBuffer(),sa=gl.getAttribLocation(sp,"a_position"),sc=gl.getAttribLocation(sp,"a_color");
+  function renderSpino(v){if(!v||v.length<15)return false;gl.bindBuffer(gl.ARRAY_BUFFER,sb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(sp);gl.enableVertexAttribArray(sa);gl.vertexAttribPointer(sa,2,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(sc);gl.vertexAttribPointer(sc,3,gl.FLOAT,false,20,8);gl.drawArrays(gl.TRIANGLES,0,v.length/5);ctx.drawImage(gpuCanvas,0,0,width,height);return true;}
   function render(viewWidth,viewHeight,night){
    const dpr=Math.min(window.devicePixelRatio||1,1.5);
    const pw=Math.max(1,Math.floor(viewWidth*dpr)),ph=Math.max(1,Math.floor(viewHeight*dpr));
@@ -408,7 +414,7 @@ function createGpuBackground(){
    ctx.drawImage(gpuCanvas,0,0,viewWidth,viewHeight);
    return true;
   }
-  return {label:"WEBGL"+version+" ACTIVE · GPU SKY",render};
+  return {label:"WEBGL"+version+" ACTIVE · GPU SKY + SPINO MESH",render,renderSpino};
  }catch(error){return fallback;}
 }
 const gpuBackground=createGpuBackground();
@@ -681,7 +687,8 @@ function buildSpinoRigPose(phase,gait,mode){
  addLeg(-1,-7,stride*.7,true);addLeg(1,7,counter*.7,true);
  return {parts,bob,tailSway,stride,articulation};
 }
-let spinoRigRenderStats={projectedTriangles:0};
+let spinoRigRenderStats={projectedTriangles:0,gpuDraws:0,gpuVertices:0};
+let pendingSpinoVertices=[];
 function getSpinoRigSnapshot(phase,gait,mode){
  const pose=buildSpinoRigPose(phase,gait,mode);
  return {
@@ -689,6 +696,7 @@ function getSpinoRigSnapshot(phase,gait,mode){
   meshCount:spinoRigMeshes.length,
   vertexCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.vertices.length,0),
   triangleCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.faces.length,0),
+  gpuDraws:spinoRigRenderStats.gpuDraws,gpuVertices:spinoRigRenderStats.gpuVertices,
   meshNames:spinoRigMeshes.map(mesh=>mesh.name),
   projectedTriangles:spinoRigRenderStats.projectedTriangles,
   gait:clamp(gait,0,1),
@@ -730,11 +738,11 @@ function drawSpino3D(x,y,scaleD,phase,dir,mode,gait){
  });
  projected.sort((a,b)=>a.z-b.z);
  spinoRigRenderStats.projectedTriangles=projected.length;
- projected.forEach(face=>{
-  const shade=face.light,rgb=face.color;
-  ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();
-  ctx.fillStyle="rgb("+rgb.map(n=>Math.round(n*shade)).join(",")+")";ctx.fill();
- });
+ const gpuVertices=[];
+ projected.forEach(face=>{const rgb=face.color.map(n=>clamp(n*face.light,0,255)/255);face.p.forEach(p=>gpuVertices.push(p[0]/width*2-1,1-p[1]/height*2,rgb[0],rgb[1],rgb[2]));});
+ spinoRigRenderStats.gpuVertices=gpuVertices.length/5;
+ if(gpuBackground&&gpuBackground.renderSpino)pendingSpinoVertices=gpuVertices;
+ else projected.forEach(face=>{const rgb=face.color;ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();ctx.fillStyle="rgb("+rgb.map(n=>Math.round(n*face.light)).join(",")+")";ctx.fill();});
 }
 function drawSpino(x,y,scaleD,phase,dir,mode,gait){
  drawSpino3D(x,y,scaleD,phase,dir,mode,gait);
@@ -760,6 +768,8 @@ function drawRain(){
 }
 function render(){
  drawSky();drawMountains();drawWater();drawTrees();drawFeedingPatches();drawPark();drawAnimals();drawRain();
+ if(pendingSpinoVertices.length&&gpuBackground&&gpuBackground.renderSpino&&gpuBackground.renderSpino(pendingSpinoVertices))spinoRigRenderStats.gpuDraws++;
+ pendingSpinoVertices=[];
  const mist=ctx.createLinearGradient(0,height*.48,0,height*.84);
  mist.addColorStop(0,"#d8e4d522");mist.addColorStop(1,"#d8e4d500");
  ctx.fillStyle=mist;ctx.fillRect(0,height*.48,width,height*.36);
@@ -792,12 +802,12 @@ $("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=p
 canvas.addEventListener("pointerdown",()=>{camera=(camera+1)%3;syncEnvironmentControls();saveWorldState();});
 window.addEventListener("keydown",e=>{if(e.key===" "){e.preventDefault();$("pause").click();}if(e.key.toLowerCase()==="n")$("cycle").click();if(e.key.toLowerCase()==="r")$("storm").click();});
 window.__JURASSIC_TERRARIUM__=Object.freeze({
- version:"1.3.0",
+ version:"1.4.0",
  canvas,
  controls:Object.freeze({sound:$("sound"),night:$("cycle"),rain:$("storm"),pause:$("pause")}),
  saveNow:saveWorldState,
  getSpinoRigSnapshot(phase=spino.phase,gait=spino.gait,mode=spino.mode){return getSpinoRigSnapshot(phase,gait,mode);},
- getSnapshot(){return {version:"1.3.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},spinoRig:getSpinoRigSnapshot(spino.phase,spino.gait,spino.mode),audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
+ getSnapshot(){return {version:"1.4.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},spinoRig:getSpinoRigSnapshot(spino.phase,spino.gait,spino.mode),audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
 });
 })();
 </script>

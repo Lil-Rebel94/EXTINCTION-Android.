@@ -1,10 +1,10 @@
 # Jurassic Terrarium checkpoint
 
-- **Current version:** v1.4.0
+- **Current version:** v1.4.1 (test-only correction; runtime remains v1.4.0).
 - **Target:** Samsung UN85TU7000FXZA; real TV browser, audio, frame rate, resolution and long-run stability remain unverified.
-- **Files changed:** `index.html`, `tests/behavior-smoke.mjs`, `README.md`, `CHECKPOINT.md`.
-- **Feature:** added a second shader program plus a reusable `DYNAMIC_DRAW` vertex buffer on the existing WebGL1/WebGL2 context. Spinosaurus geometry is transformed and depth-sorted on CPU, packed as interleaved screen-space position/RGB vertices, uploaded each frame, and GPU-rasterized as triangles. The transparent GPU canvas is composited over the Canvas scene before mist/vignette. No second context is created.
-- **Fallback:** when WebGL or shader setup fails, the Spinosaurus retains its previous Canvas 2D triangle painter. The main scene remains usable through Canvas-only fallback.
-- **Validation actually performed:** main inline script and committed smoke-test module body both passed syntax compilation. The actual v1.4 page script was executed for one animation frame in a custom mocked WebGL1 browser harness: graphics path reported `WEBGL1 ACTIVE · GPU SKY + SPINO MESH`; 3,823 projected triangles became 11,469 interleaved GPU vertices; the dynamic buffer upload and `TRIANGLES` draw each processed 11,469 vertices; captured runtime errors were zero. This uses a fake GL API and does not validate real shader compilation or pixels. The expanded `tests/behavior-smoke.mjs` assertions were added but the complete Node suite was not executed in this run.
-- **Known limitations:** CPU still builds and transforms the Spinosaurus triangles; this is not GPU skeletal skinning. Only Spinosaurus uses the dynamic GPU mesh pass; all other dinosaurs, terrain and set dressing remain Canvas 2D. Mocked GL tests do not prove shader compilation or pixels on a real driver. No Chromium screenshot or Samsung TV test has been performed. Photorealism is not achieved.
-- **Next single task:** build a real local Chromium execution harness for this exact standalone page and capture a nonblank screenshot plus WebGL console/error output before migrating additional geometry.
+- **Files changed:** `tests/behavior-smoke.mjs`, `README.md`, `CHECKPOINT.md`.
+- **Fix:** corrected the WebGL1 smoke-test assertion. The live page reports `WEBGL1 ACTIVE · GPU SKY + SPINO MESH`; the old test incorrectly expected `WEBGL1 ACTIVE · GPU SKY`. WebGL2 assertion already matched.
+- **Source inspection:** same WebGL context owns the sky and dynamic Spinosaurus program/buffer. CPU still builds, transforms and sorts triangles, then uploads interleaved screen-space position/RGB vertices for GPU rasterization. Canvas triangle painter remains the no-WebGL/shader-failure fallback.
+- **Validation:** inspected exact source and confirmed the mismatch; updated the assertion. The complete Node suite was not executed in this run. No real browser/GPU/TV rendering test was performed.
+- **Known limitations:** Spinosaurus pose/vertex generation remains CPU-side; other dinosaurs, terrain and set dressing remain Canvas 2D. Mock GL tests do not establish real-driver compatibility. Photorealism is not achieved.
+- **Next single task:** execute the exact repository build in local Chromium and capture a real rendered frame plus console/WebGL diagnostics before migrating more geometry.

@@ -131,7 +131,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
 }
 
 const runtime = boot("webgl1");
-assert.equal(runtime.elements.get("graphics").textContent, "WEBGL1 ACTIVE · GPU SKY");
+assert.equal(runtime.elements.get("graphics").textContent, "WEBGL1 ACTIVE · GPU SKY + SPINO MESH");
 runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 

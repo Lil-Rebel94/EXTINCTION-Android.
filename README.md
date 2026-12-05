@@ -1,3 +1,7 @@
+## v1.4.1 — WebGL1 test expectation correction
+
+Corrected the WebGL1 smoke-test graphics-label expectation to include the active Spinosaurus mesh pass. The previous assertion still expected the old sky-only label and would fail immediately despite the dynamic mesh path being selected. Runtime rendering code is unchanged.
+
 ## v1.4.0 — shared-context dynamic WebGL Spinosaurus pass
 
 The dedicated Spinosaurus triangle stream now uses a second shader program and a reusable dynamic vertex buffer on the **same WebGL1/WebGL2 context** already used for the sky. CPU code still evaluates the articulated rig, transforms its parts, depth-sorts triangles and produces screen-space positions/colors; those vertices are uploaded with `DYNAMIC_DRAW` and rasterized by the GPU. The GPU overlay is cleared transparent and composited over the Canvas scene before atmospheric mist/vignette. The old CPU triangle painter remains the Canvas-only fallback when WebGL setup or either shader program fails. No second graphics context is created.

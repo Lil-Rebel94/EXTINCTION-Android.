@@ -1,3 +1,7 @@
+## v1.4.2 — WebGL context-loss fallback
+
+The Spinosaurus dynamic-mesh pass checks `gl.isContextLost()` before issuing GPU calls. If the shared WebGL context is lost, the sky renderer returns false so the scene uses its Canvas gradient, and the current frame's retained projected Spinosaurus triangles are painted through Canvas 2D. This is a per-frame fallback; automatic WebGL context recreation is not attempted. The mocked smoke suite now includes a context-loss regression case. Actual browser/driver behaviour still requires Chromium/device validation.
+
 ## v1.4.2 — Spinosaurus GPU draw-failure fallback
 
 Retained the already projected Spinosaurus triangle list for the current frame while attempting the dynamic WebGL draw. If the GPU draw returns false (for example, after a WebGL context loss or driver failure), the same frame is painted through the existing Canvas 2D triangle path instead of silently omitting Spinosaurus. This avoids a visible animal disappearing when the GPU overlay becomes unavailable. Runtime/QA version labels are now aligned at v1.4.2. This fallback is source-level defensive handling; actual context-loss recovery still requires a real browser test.

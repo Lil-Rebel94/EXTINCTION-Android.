@@ -19,10 +19,10 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     createLinearGradient: () => gradient,
     createRadialGradient: () => gradient
   }, {
-    get(target, key) { return key in target ? target[key] : noop; },
+    get(target, key) { if(key==="fill")return ()=>{canvasFillCount++;}; return key in target ? target[key] : noop; },
     set(target, key, value) { target[key] = value; return true; }
   });
-  let gpuDrawCount = 0, dynamicUploads = 0, dynamicDrawCount = 0;
+  let gpuDrawCount = 0, dynamicUploads = 0, dynamicDrawCount = 0, canvasFillCount = 0, contextLost = false;
   const audioEvents = [];
   class FakeAudioParam {
     constructor() { this.value = 0; }
@@ -54,6 +54,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     compileShader(shader) { shader.compiled = true; },
     getShaderParameter() { return !failShader; },
     getShaderInfoLog() { return ""; },
+    isContextLost() { return contextLost; },
     createProgram() { return {}; },
     attachShader() {}, linkProgram() {},
     getProgramParameter() { return true; },
@@ -121,6 +122,8 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     gpuDrawCount: () => gpuDrawCount,
     dynamicUploads: () => dynamicUploads,
     dynamicDrawCount: () => dynamicDrawCount,
+    canvasFillCount: () => canvasFillCount,
+    setContextLost(value) { contextLost = value; },
     audioEvents,
     step(timestamp) {
       const callback = frameQueue.shift();
@@ -159,6 +162,11 @@ assert.ok(Math.abs(spinoWalkPose.tailSway - spinoRestPose.tailSway) > 0.05,
 assert.ok(Object.values(spinoWalkPose.articulation).every(Number.isFinite), "all rig joint angles remain finite");
 assert.equal(runtime.qa.getSnapshot().audio.enabled, false, "audio waits for an explicit user gesture");
 assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
+const fillsBeforeContextLoss = runtime.canvasFillCount();
+runtime.setContextLost(true);
+runtime.step(601*50+50);
+assert.ok(runtime.canvasFillCount()>fillsBeforeContextLoss, "Spinosaurus is repainted through Canvas when the WebGL context is lost");
+assert.equal(runtime.qa.getSnapshot().errors.length, 0, "context-loss fallback does not introduce runtime errors");
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;

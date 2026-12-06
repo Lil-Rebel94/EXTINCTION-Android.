@@ -31,7 +31,7 @@ button:focus-visible{outline:2px solid #d5eaa0;outline-offset:2px}button:active{
   </nav>
 </header>
 <div id="bottom">Ambient island preview · Tap the landscape to shift the camera view</div>
-<div id="status">PROCEDURAL AMBIENT BUILD · v1.4.0</div>
+<div id="status">PROCEDURAL AMBIENT BUILD · v1.4.2</div>
 <script>
 (function(){
 "use strict";
@@ -367,7 +367,7 @@ function updateStatus(){
  const counts={};
  herd.forEach(actor=>{counts[actor.mode]=(counts[actor.mode]||0)+1;});
  const herdMode=Object.keys(counts).sort((a,b)=>counts[b]-counts[a])[0]||"forage";
- $("status").textContent="v1.4.0 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
+ $("status").textContent="v1.4.2 · HERD "+activityName(herdMode)+" · REX "+activityName(rex.mode)+" · BRACH "+activityName(brach.mode)+" · SPINO "+activityName(spino.mode);
 }
 function createGpuBackground(){
  const fallback={label:"CANVAS 2D ONLY",render:()=>false};
@@ -688,7 +688,7 @@ function buildSpinoRigPose(phase,gait,mode){
  return {parts,bob,tailSway,stride,articulation};
 }
 let spinoRigRenderStats={projectedTriangles:0,gpuDraws:0,gpuVertices:0};
-let pendingSpinoVertices=[];
+let pendingSpinoVertices=[],pendingSpinoFallback=[];
 function getSpinoRigSnapshot(phase,gait,mode){
  const pose=buildSpinoRigPose(phase,gait,mode);
  return {
@@ -741,7 +741,7 @@ function drawSpino3D(x,y,scaleD,phase,dir,mode,gait){
  const gpuVertices=[];
  projected.forEach(face=>{const rgb=face.color.map(n=>clamp(n*face.light,0,255)/255);face.p.forEach(p=>gpuVertices.push(p[0]/width*2-1,1-p[1]/height*2,rgb[0],rgb[1],rgb[2]));});
  spinoRigRenderStats.gpuVertices=gpuVertices.length/5;
- if(gpuBackground&&gpuBackground.renderSpino)pendingSpinoVertices=gpuVertices;
+ if(gpuBackground&&gpuBackground.renderSpino){pendingSpinoVertices=gpuVertices;pendingSpinoFallback=projected;}
  else projected.forEach(face=>{const rgb=face.color;ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();ctx.fillStyle="rgb("+rgb.map(n=>Math.round(n*face.light)).join(",")+")";ctx.fill();});
 }
 function drawSpino(x,y,scaleD,phase,dir,mode,gait){
@@ -769,7 +769,8 @@ function drawRain(){
 function render(){
  drawSky();drawMountains();drawWater();drawTrees();drawFeedingPatches();drawPark();drawAnimals();drawRain();
  if(pendingSpinoVertices.length&&gpuBackground&&gpuBackground.renderSpino&&gpuBackground.renderSpino(pendingSpinoVertices))spinoRigRenderStats.gpuDraws++;
- pendingSpinoVertices=[];
+ else if(pendingSpinoFallback.length)pendingSpinoFallback.forEach(face=>{const rgb=face.color;ctx.beginPath();ctx.moveTo(face.p[0][0],face.p[0][1]);ctx.lineTo(face.p[1][0],face.p[1][1]);ctx.lineTo(face.p[2][0],face.p[2][1]);ctx.closePath();ctx.fillStyle="rgb("+rgb.map(n=>Math.round(n*face.light)).join(",")+")";ctx.fill();});
+ pendingSpinoVertices=[];pendingSpinoFallback=[];
  const mist=ctx.createLinearGradient(0,height*.48,0,height*.84);
  mist.addColorStop(0,"#d8e4d522");mist.addColorStop(1,"#d8e4d500");
  ctx.fillStyle=mist;ctx.fillRect(0,height*.48,width,height*.36);
@@ -802,12 +803,12 @@ $("pause").addEventListener("click",()=>{paused=!paused;$("pause").textContent=p
 canvas.addEventListener("pointerdown",()=>{camera=(camera+1)%3;syncEnvironmentControls();saveWorldState();});
 window.addEventListener("keydown",e=>{if(e.key===" "){e.preventDefault();$("pause").click();}if(e.key.toLowerCase()==="n")$("cycle").click();if(e.key.toLowerCase()==="r")$("storm").click();});
 window.__JURASSIC_TERRARIUM__=Object.freeze({
- version:"1.4.0",
+ version:"1.4.2",
  canvas,
  controls:Object.freeze({sound:$("sound"),night:$("cycle"),rain:$("storm"),pause:$("pause")}),
  saveNow:saveWorldState,
  getSpinoRigSnapshot(phase=spino.phase,gait=spino.gait,mode=spino.mode){return getSpinoRigSnapshot(phase,gait,mode);},
- getSnapshot(){return {version:"1.4.0",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},spinoRig:getSpinoRigSnapshot(spino.phase,spino.gait,spino.mode),audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
+ getSnapshot(){return {version:"1.4.2",herdMetrics:{...herdMetrics},renderedFrames,width,height,backingWidth:canvas.width,backingHeight:canvas.height,graphics:gpuBackground.label,paused,isNight,isRaining,herdCount:herd.length,herdModes:herd.map(actor=>actor.mode),rexMode:rex.mode,brachMode:brach.mode,spino:{x:spino.x,y:spino.y,mode:spino.mode},spinoRig:getSpinoRigSnapshot(spino.phase,spino.gait,spino.mode),audio:{available:typeof AudioCtor==="function",enabled:audioEnabled,status:audioStatus,spinoCues:spinoCueCount},foodPatchCount:feedingPatches.length,foodBiomass:feedingPatches.map(patch=>patch.biomass),persistence:{available:persistenceAvailable,status:persistenceStatus,lastSavedAt},errors:qaErrors.slice()};}
 });
 })();
 </script>

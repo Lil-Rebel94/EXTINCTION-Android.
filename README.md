@@ -1,3 +1,7 @@
+## v1.4.2 — Spinosaurus GPU draw-failure fallback
+
+Retained the already projected Spinosaurus triangle list for the current frame while attempting the dynamic WebGL draw. If the GPU draw returns false (for example, after a WebGL context loss or driver failure), the same frame is painted through the existing Canvas 2D triangle path instead of silently omitting Spinosaurus. This avoids a visible animal disappearing when the GPU overlay becomes unavailable. Runtime/QA version labels are now aligned at v1.4.2. This fallback is source-level defensive handling; actual context-loss recovery still requires a real browser test.
+
 ## v1.4.1 — WebGL1 test expectation correction
 
 Corrected the WebGL1 smoke-test graphics-label expectation to include the active Spinosaurus mesh pass. The previous assertion still expected the old sky-only label and would fail immediately despite the dynamic mesh path being selected. Runtime rendering code is unchanged.

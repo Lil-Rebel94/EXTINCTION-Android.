@@ -136,7 +136,7 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "1.4.0");
+assert.equal(runtime.qa.version, "1.4.2");
 assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
@@ -162,7 +162,7 @@ assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;
-assert.ok(status.includes("v1.4.0") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes("v1.4.2") && status.includes("HERD "), "version and herd activity are visible");
 assert.ok(status.includes(" · SPINO "), "Spinosaurus activity is visible");
 assert.ok(status.includes(" · REX "), "T. rex activity is visible");
 assert.ok(status.includes(" · BRACH "), "Brachiosaurus activity is visible");

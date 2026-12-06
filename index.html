@@ -403,8 +403,9 @@ function createGpuBackground(){
   const sp=gl.createProgram();gl.attachShader(sp,compile(gl.VERTEX_SHADER,sv));gl.attachShader(sp,compile(gl.FRAGMENT_SHADER,sf));gl.linkProgram(sp);
   if(!gl.getProgramParameter(sp,gl.LINK_STATUS))throw new Error("Spino shader link failed");
   const sb=gl.createBuffer(),sa=gl.getAttribLocation(sp,"a_position"),sc=gl.getAttribLocation(sp,"a_color");
-  function renderSpino(v){if(!v||v.length<15)return false;gl.bindBuffer(gl.ARRAY_BUFFER,sb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(sp);gl.enableVertexAttribArray(sa);gl.vertexAttribPointer(sa,2,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(sc);gl.vertexAttribPointer(sc,3,gl.FLOAT,false,20,8);gl.drawArrays(gl.TRIANGLES,0,v.length/5);ctx.drawImage(gpuCanvas,0,0,width,height);return true;}
+  function renderSpino(v){if((gl.isContextLost&&gl.isContextLost())||!v||v.length<15)return false;gl.bindBuffer(gl.ARRAY_BUFFER,sb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(sp);gl.enableVertexAttribArray(sa);gl.vertexAttribPointer(sa,2,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(sc);gl.vertexAttribPointer(sc,3,gl.FLOAT,false,20,8);gl.drawArrays(gl.TRIANGLES,0,v.length/5);ctx.drawImage(gpuCanvas,0,0,width,height);return true;}
   function render(viewWidth,viewHeight,night){
+   if(gl.isContextLost&&gl.isContextLost())return false;
    const dpr=Math.min(window.devicePixelRatio||1,1.5);
    const pw=Math.max(1,Math.floor(viewWidth*dpr)),ph=Math.max(1,Math.floor(viewHeight*dpr));
    if(gpuCanvas.width!==pw||gpuCanvas.height!==ph){gpuCanvas.width=pw;gpuCanvas.height=ph;}

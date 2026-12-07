@@ -139,7 +139,7 @@ runtime.step(0);
 for (let i = 1; i <= 600; i++) runtime.step(i * 50);
 
 assert.ok(runtime.qa, "browser QA interface is exposed");
-assert.equal(runtime.qa.version, "1.4.2");
+assert.equal(runtime.qa.version, "1.4.3");
 assert.equal(runtime.qa.getSnapshot().persistence.available, true, "Web Storage is detected");
 assert.equal(runtime.qa.getSnapshot().herdCount, 9);
 assert.equal(runtime.qa.getSnapshot().foodPatchCount, 6);
@@ -165,12 +165,16 @@ assert.equal(runtime.qa.getSnapshot().renderedFrames, 601);
 const fillsBeforeContextLoss = runtime.canvasFillCount();
 runtime.setContextLost(true);
 runtime.step(601*50+50);
-assert.ok(runtime.canvasFillCount()>fillsBeforeContextLoss, "Spinosaurus is repainted through Canvas when the WebGL context is lost");
+const fallbackAfterLoss=runtime.qa.getSnapshot().spinoRig;
+assert.ok(runtime.canvasFillCount()>fillsBeforeContextLoss, "Canvas scene continues painting after WebGL context loss");
+assert.equal(fallbackAfterLoss.gpuFailures,1,"lost WebGL draw is recorded as a GPU failure");
+assert.ok(fallbackAfterLoss.canvasFallbackFrames>0,"Spinosaurus specifically enters the Canvas fallback path");
+assert.ok(fallbackAfterLoss.canvasFallbackTriangles>0,"Spinosaurus fallback paints its retained projected triangles");
 assert.equal(runtime.qa.getSnapshot().errors.length, 0, "context-loss fallback does not introduce runtime errors");
 assert.deepEqual(Array.from(runtime.qa.getSnapshot().errors), []);
 
 const status = runtime.elements.get("status").textContent;
-assert.ok(status.includes("v1.4.2") && status.includes("HERD "), "version and herd activity are visible");
+assert.ok(status.includes("v1.4.3") && status.includes("HERD "), "version and herd activity are visible");
 assert.ok(status.includes(" · SPINO "), "Spinosaurus activity is visible");
 assert.ok(status.includes(" · REX "), "T. rex activity is visible");
 assert.ok(status.includes(" · BRACH "), "Brachiosaurus activity is visible");
@@ -363,6 +367,7 @@ console.log("PASS: 30 seconds of mocked animation frames run without runtime err
 console.log("PASS: autonomous herd, rex, brach and Spinosaurus activity states are exposed");
 console.log("PASS: gesture-gated procedural wind, water, insect and rain audio; mute and silent fallback");
 console.log("PASS: dedicated Spinosaurus 35-part rig, extruded sail/tail meshes, projected triangles and gait articulation");
+console.log("PASS: context-loss path records GPU failure and verifies Spinosaurus-specific Canvas triangle fallback");
 console.log("PASS: Spinosaurus shoreline movement, original seven-note proximity cue and persistence");
 console.log("PASS: herd cohesion, separation, local alarm propagation and social contact");
 console.log("PASS: predator stalking escalates to a chase and prey flees");

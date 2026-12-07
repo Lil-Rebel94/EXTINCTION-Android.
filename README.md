@@ -1,3 +1,7 @@
+## v1.4.3 — measurable Spinosaurus Canvas fallback
+
+Centralized the CPU triangle painter in `paintSpinoCanvasFallback()` and added explicit counters for GPU draw failures, Canvas fallback frames, and fallback triangles. The read-only rig diagnostics expose these counters. The context-loss regression now asserts that a failed GPU draw specifically paints Spinosaurus projected triangles; the previous test only observed generic Canvas fill activity, which could be satisfied by the sky/scene fallback and did not prove the animal itself was repainted. This strengthens the mocked regression test but does not replace a real Chromium `WEBGL_lose_context` test.
+
 ## v1.4.2 — WebGL context-loss fallback
 
 The Spinosaurus dynamic-mesh pass checks `gl.isContextLost()` before issuing GPU calls. If the shared WebGL context is lost, the sky renderer returns false so the scene uses its Canvas gradient, and the current frame's retained projected Spinosaurus triangles are painted through Canvas 2D. This is a per-frame fallback; automatic WebGL context recreation is not attempted. The mocked smoke suite now includes a context-loss regression case. Actual browser/driver behaviour still requires Chromium/device validation.

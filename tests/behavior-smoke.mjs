@@ -22,7 +22,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     get(target, key) { if(key==="fill")return ()=>{canvasFillCount++;}; return key in target ? target[key] : noop; },
     set(target, key, value) { target[key] = value; return true; }
   });
-  let gpuDrawCount = 0, dynamicUploads = 0, dynamicDrawCount = 0, canvasFillCount = 0, contextLost = false;
+  let gpuDrawCount = 0, dynamicUploads = 0, dynamicAllocations = 0, dynamicDrawCount = 0, canvasFillCount = 0, contextLost = false;
   const audioEvents = [];
   class FakeAudioParam {
     constructor() { this.value = 0; }
@@ -59,7 +59,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     attachShader() {}, linkProgram() {},
     getProgramParameter() { return true; },
     getProgramInfoLog() { return ""; },
-    createBuffer() { return {}; }, bindBuffer() {}, bufferData(target,data,usage) { if(usage===9){dynamicUploads++;assert.ok(data.length>0,"dynamic mesh upload contains vertices");} }, clearColor() {}, clear() {},
+    createBuffer() { return {}; }, bindBuffer() {}, bufferData(target,data,usage) { if(usage===9){dynamicAllocations++;assert.ok(typeof data==="number"&&data>0,"dynamic GPU buffer allocates a positive byte capacity");} }, bufferSubData(target,offset,data) { dynamicUploads++;assert.ok(data.length>0,"dynamic mesh update contains vertices"); }, clearColor() {}, clear() {},
     getAttribLocation() { return 0; }, getUniformLocation() { return {}; },
     viewport() {}, useProgram() {}, enableVertexAttribArray() {},
     vertexAttribPointer() {}, uniform1f() {},
@@ -121,6 +121,7 @@ function boot(webglMode, failShader = false, storage = new Map(), audioSupport =
     qa: windowStub.__JURASSIC_TERRARIUM__,
     gpuDrawCount: () => gpuDrawCount,
     dynamicUploads: () => dynamicUploads,
+    dynamicAllocations: () => dynamicAllocations,
     dynamicDrawCount: () => dynamicDrawCount,
     canvasFillCount: () => canvasFillCount,
     setContextLost(value) { contextLost = value; },
@@ -153,6 +154,11 @@ assert.ok(spinoRig.vertexCount >= 30 && spinoRig.triangleCount >= 50, "procedura
 assert.ok(spinoRig.projectedTriangles > 0, "dedicated Spinosaurus geometry is projected");
 assert.ok(spinoRig.gpuVertices > 0 && spinoRig.gpuDraws > 0, "Spinosaurus geometry is submitted through the dynamic GPU pass");
 assert.ok(runtime.dynamicUploads() > 0 && runtime.dynamicDrawCount() > 0, "dynamic vertex buffer is uploaded and drawn");
+assert.equal(runtime.dynamicAllocations(), 1, "GPU vertex storage is allocated once and reused across steady-state frames");
+assert.ok(runtime.dynamicUploads() > 1, "subsequent frames update existing GPU storage with bufferSubData");
+assert.ok(spinoRig.gpuBufferCapacityFloats >= spinoRig.gpuVertices * 5, "GPU buffer capacity covers the active Spinosaurus vertex stream");
+assert.equal(spinoRig.gpuBufferReallocations, 1, "steady-state mesh size requires only one GPU allocation");
+assert.ok(spinoRig.gpuBufferUpdates > 1, "GPU buffer update counter advances across frames");
 const spinoRestPose = runtime.qa.getSpinoRigSnapshot(1, 0, "rest");
 const spinoWalkPose = runtime.qa.getSpinoRigSnapshot(1, 1, "shore_patrol");
 assert.ok(Math.abs(spinoWalkPose.articulation.hindLeft - spinoRestPose.articulation.hindLeft) > 0.01,

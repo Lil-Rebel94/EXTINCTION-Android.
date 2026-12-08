@@ -1,3 +1,7 @@
+## v1.4.4 — reusable Spinosaurus GPU vertex storage
+
+Replaced per-frame GPU buffer reallocation with geometrically grown capacity and `bufferSubData` updates. A reusable typed-array staging buffer now holds the CPU-generated Spinosaurus vertex stream; GPU storage is reallocated only when the stream outgrows capacity. Read-only diagnostics report allocated float capacity, allocation count and update count. The mocked regression harness distinguishes allocation from updates and asserts one allocation across the 601-frame steady-state run. This reduces avoidable WebGL memory churn, but does not eliminate CPU pose/projection work or typed-array view creation, and real-driver performance remains unmeasured.
+
 ## v1.4.3 — measurable Spinosaurus Canvas fallback
 
 Centralized the CPU triangle painter in `paintSpinoCanvasFallback()` and added explicit counters for GPU draw failures, Canvas fallback frames, and fallback triangles. The read-only rig diagnostics expose these counters. The context-loss regression now asserts that a failed GPU draw specifically paints Spinosaurus projected triangles; the previous test only observed generic Canvas fill activity, which could be satisfied by the sky/scene fallback and did not prove the animal itself was repainted. This strengthens the mocked regression test but does not replace a real Chromium `WEBGL_lose_context` test.

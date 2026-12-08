@@ -403,7 +403,8 @@ function createGpuBackground(){
   const sp=gl.createProgram();gl.attachShader(sp,compile(gl.VERTEX_SHADER,sv));gl.attachShader(sp,compile(gl.FRAGMENT_SHADER,sf));gl.linkProgram(sp);
   if(!gl.getProgramParameter(sp,gl.LINK_STATUS))throw new Error("Spino shader link failed");
   const sb=gl.createBuffer(),sa=gl.getAttribLocation(sp,"a_position"),sc=gl.getAttribLocation(sp,"a_color");
-  function renderSpino(v){if((gl.isContextLost&&gl.isContextLost())||!v||v.length<15)return false;gl.bindBuffer(gl.ARRAY_BUFFER,sb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(sp);gl.enableVertexAttribArray(sa);gl.vertexAttribPointer(sa,2,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(sc);gl.vertexAttribPointer(sc,3,gl.FLOAT,false,20,8);gl.drawArrays(gl.TRIANGLES,0,v.length/5);ctx.drawImage(gpuCanvas,0,0,width,height);return true;}
+  let spinoGpuBufferCapacity=0,spinoGpuStaging=new Float32Array(0),spinoGpuBufferReallocations=0,spinoGpuBufferUpdates=0;
+  function renderSpino(v){if((gl.isContextLost&&gl.isContextLost())||!v||v.length<15)return false;gl.bindBuffer(gl.ARRAY_BUFFER,sb);if(v.length>spinoGpuBufferCapacity){spinoGpuBufferCapacity=1;while(spinoGpuBufferCapacity<v.length)spinoGpuBufferCapacity*=2;spinoGpuStaging=new Float32Array(spinoGpuBufferCapacity);gl.bufferData(gl.ARRAY_BUFFER,spinoGpuBufferCapacity*4,gl.DYNAMIC_DRAW);spinoGpuBufferReallocations++;}spinoGpuStaging.set(v,0);gl.bufferSubData(gl.ARRAY_BUFFER,0,spinoGpuStaging.subarray(0,v.length));spinoGpuBufferUpdates++;gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);gl.useProgram(sp);gl.enableVertexAttribArray(sa);gl.vertexAttribPointer(sa,2,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(sc);gl.vertexAttribPointer(sc,3,gl.FLOAT,false,20,8);gl.drawArrays(gl.TRIANGLES,0,v.length/5);ctx.drawImage(gpuCanvas,0,0,width,height);return true;}
   function render(viewWidth,viewHeight,night){
    if(gl.isContextLost&&gl.isContextLost())return false;
    const dpr=Math.min(window.devicePixelRatio||1,1.5);
@@ -703,7 +704,7 @@ function getSpinoRigSnapshot(phase,gait,mode){
   meshCount:spinoRigMeshes.length,
   vertexCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.vertices.length,0),
   triangleCount:spinoRigMeshes.reduce((sum,mesh)=>sum+mesh.faces.length,0),
-  gpuDraws:spinoRigRenderStats.gpuDraws,gpuVertices:spinoRigRenderStats.gpuVertices,
+  gpuDraws:spinoRigRenderStats.gpuDraws,gpuVertices:spinoRigRenderStats.gpuVertices,gpuBufferCapacityFloats:spinoGpuBufferCapacity,gpuBufferReallocations:spinoGpuBufferReallocations,gpuBufferUpdates:spinoGpuBufferUpdates,
   canvasFallbackFrames:spinoRigRenderStats.canvasFallbackFrames,canvasFallbackTriangles:spinoRigRenderStats.canvasFallbackTriangles,gpuFailures:spinoRigRenderStats.gpuFailures,
   meshNames:spinoRigMeshes.map(mesh=>mesh.name),
   projectedTriangles:spinoRigRenderStats.projectedTriangles,
